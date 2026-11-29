@@ -420,6 +420,9 @@ pub struct Browser {
     /// A right click on a link in a page the shell draws: the link and
     /// where (page coordinates), until the shell takes it for its menu.
     link_menu: Option<(String, f64, f64)>,
+    /// What the active page's scripts last put on the clipboard
+    /// ([`Event::ClipboardWrite`]), until the shell takes it.
+    clipboard_write: std::cell::RefCell<Option<String>>,
     /// Refused resumes' token searches and re-triggers.
     auth: download_auth::AuthWork,
     /// Added to tab ids in the event log, so each window's tabs read apart
@@ -468,6 +471,7 @@ impl Browser {
             app_pages: HashMap::new(),
             new_windows: Vec::new(),
             link_menu: None,
+            clipboard_write: Default::default(),
             auth: download_auth::AuthWork::default(),
             log_base: 0,
             closed: false,
@@ -1544,9 +1548,10 @@ impl Browser {
         }
     }
 
-    /// The text a page copied ([`Input::Copy`]), once, for the clipboard.
+    /// The text a page copied ([`Input::Copy`]) or its scripts put on the
+    /// clipboard ([`Event::ClipboardWrite`]), once, for the clipboard.
     pub fn take_copied(&self) -> Option<String> {
-        self.pages.values().find_map(|page| page.view.take_copied())
+        self.pages.values().find_map(|page| page.view.take_copied()).or_else(|| self.clipboard_write.borrow_mut().take())
     }
 
     /// The pointer shape the active page wants.
@@ -1852,6 +1857,12 @@ impl Browser {
             Event::LinkMenu { url, x, y } => {
                 if active {
                     self.link_menu = Some((url, x, y));
+                }
+            }
+            Event::ClipboardWrite(clip) => {
+                // A background tab's scripts don't get the clipboard.
+                if active && self.shown {
+                    *self.clipboard_write.borrow_mut() = clip.text;
                 }
             }
             Event::Shortcut(_) | Event::Download(_) | Event::Cookies { .. } => {}

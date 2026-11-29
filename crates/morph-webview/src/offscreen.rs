@@ -237,6 +237,7 @@ impl Backend for OffscreenBackend {
             .with_initialization_script(UNDO_REDO_SCRIPT)
             .with_initialization_script(CONTROL_SCHEME_SCRIPT)
             .with_initialization_script(crate::icons::ICON_SCRIPT)
+            .with_initialization_script(crate::clipboard::WRITE_SCRIPT)
             .with_new_window_req_handler(popup_handler(id, self.queue.clone(), self.popups.clone(), self.bridge.clone(), view_bridge.clone()));
         let view = match with_bridge(builder, &self.bridge).build_gtk(&vbox) {
             Ok(view) => view,

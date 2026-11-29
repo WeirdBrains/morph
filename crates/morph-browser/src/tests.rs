@@ -1091,6 +1091,22 @@ fn the_shell_gets_the_link_menu_of_the_active_page_only() {
 }
 
 #[test]
+fn a_page_scripts_clipboard_write_reaches_the_shell_from_the_active_tab_only() {
+    let (mut b, fake) = browser("https://a.test/");
+    let first = fake.created()[0];
+    b.new_tab("https://b.test/");
+    let clip = |t: &str| morph_webview::clipboard::Clipboard { text: Some(t.into()), image: None };
+    fake.emit(first, Event::ClipboardWrite(clip("background")));
+    b.poll();
+    assert_eq!(b.take_copied(), None, "a background tab's write is dropped");
+    let second = fake.created()[1];
+    fake.emit(second, Event::ClipboardWrite(clip("copied link")));
+    b.poll();
+    assert_eq!(b.take_copied().as_deref(), Some("copied link"));
+    assert_eq!(b.take_copied(), None, "taken once");
+}
+
+#[test]
 fn a_detached_tab_leaves_with_its_history_and_starts_another_window_from_it() {
     let (mut b, fake) = browser("https://a.test/");
     assert_eq!(b.detach_tab(b.tabs()[0].id), None, "the only tab stays (its window would move)");

@@ -884,9 +884,9 @@ impl BrowserView {
         }
         // Pages follow the shell's scale on either backend.
         self.browser.set_scale(f64::from(window.scale_factor()));
-        if self.browser.draws_pages()
-            && let Some(text) = self.browser.take_copied()
-        {
+        // A copy from a page the shell draws, or a page script's clipboard
+        // write (either backend).
+        if let Some(text) = self.browser.take_copied() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
         if self.browser.draws_pages()

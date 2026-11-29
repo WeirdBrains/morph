@@ -218,6 +218,9 @@ pub enum Event {
     Tooltip(Option<String>),
     /// The page's icon, as PNG bytes (32×32), from [`icons::ICON_SCRIPT`].
     Favicon(Vec<u8>),
+    /// A page script put text on the clipboard (a "copy" button:
+    /// [`clipboard::WRITE_SCRIPT`]); the shell puts it on its own.
+    ClipboardWrite(clipboard::Clipboard),
     /// The page asked for files (`<input type=file>`); the shell shows a
     /// dialog and answers with [`WebView::choose_files`].
     FileChooser {

@@ -647,7 +647,8 @@ pub(crate) fn restore_session(engine: &webkit2gtk::WebView, bytes: &[u8]) -> boo
 
 /// Hooks every WebKitGTK backend adds to a page: its icon (from
 /// [`crate::icons::ICON_SCRIPT`], over a message handler of its own so a
-/// page can only report its own icon) and file chooser requests, which the
+/// page can only report its own icon), its scripts' clipboard writes
+/// ([`crate::clipboard::WRITE_SCRIPT`]) and file chooser requests, which the
 /// shell answers with the system's dialog (the desktop portal).
 pub(crate) fn watch_more(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue, chooser: &Chooser) {
     if let Some(manager) = engine.user_content_manager() {
@@ -661,6 +662,16 @@ pub(crate) fn watch_more(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue
             }
         });
         manager.register_script_message_handler("morphIcon");
+        let q = queue.clone();
+        manager.connect_script_message_received(Some("morphClip"), move |_, message| {
+            let Some(text) = message.js_value().map(|v| v.to_str().to_string()) else {
+                return;
+            };
+            if let Some(clip) = crate::clipboard::accept_write(text) {
+                q.borrow_mut().push((id, Event::ClipboardWrite(clip)));
+            }
+        });
+        manager.register_script_message_handler("morphClip");
     }
     let (q, c) = (queue.clone(), chooser.clone());
     engine.connect_run_file_chooser(move |_, request| {
@@ -1076,6 +1087,7 @@ impl Backend for WryBackend {
             .with_initialization_script(UNDO_REDO_SCRIPT)
             .with_initialization_script(CONTROL_SCHEME_SCRIPT)
             .with_initialization_script(crate::icons::ICON_SCRIPT)
+            .with_initialization_script(crate::clipboard::WRITE_SCRIPT)
             .with_visible(spec.visible && !spec.background)
             .with_new_window_req_handler(popup_handler(id, self.queue.clone(), self.popups.clone(), self.bridge.clone(), view_bridge.clone()));
         let view = with_bridge(builder, &self.bridge).build_as_child(&self.parent).map_err(backend_err)?;

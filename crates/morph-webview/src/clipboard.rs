@@ -156,6 +156,74 @@ pub fn copy_script(cut: bool) -> String {
     )
 }
 
+/// Most text a page may put on the clipboard at once (bytes).
+pub const MAX_WRITE_BYTES: usize = 1 << 20;
+
+/// Clipboard writes from page scripts: `navigator.clipboard.writeText`,
+/// `navigator.clipboard.write` (its text/plain part) and
+/// `document.execCommand("copy")` / `"cut"`, as a page's "copy" buttons do.
+/// The engine's own clipboard never reached the system's (an off-screen
+/// page has no keyboard focus, and WebKit's clipboard code crashed there),
+/// so the text goes to the `morphClip` message handler and the shell puts
+/// it on its clipboard ([`crate::Event::ClipboardWrite`]). As in other
+/// browsers, only within a few seconds of the user's own click or key.
+pub const WRITE_SCRIPT: &str = r#"(() => {
+  if (window.__morphClip) return;
+  window.__morphClip = true;
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.morphClip;
+  if (!h) return;
+  let gesture = -1e9;
+  for (const type of ["pointerdown", "mousedown", "keydown", "touchend", "click"])
+    addEventListener(type, (e) => { if (e.isTrusted) gesture = performance.now(); }, true);
+  const allowed = () => performance.now() - gesture < 5000;
+  const send = (text) => {
+    if (typeof text !== "string" || !text.length || !allowed()) return false;
+    h.postMessage(text);
+    return true;
+  };
+  const refused = () => Promise.reject(new DOMException("Clipboard write needs a click or key press", "NotAllowedError"));
+  const clip = navigator.clipboard;
+  if (clip) {
+    try {
+      Object.defineProperty(clip, "writeText", { configurable: true, writable: true, value: function writeText(text) {
+        return send(String(text)) || String(text) === "" ? Promise.resolve() : refused();
+      } });
+      Object.defineProperty(clip, "write", { configurable: true, writable: true, value: function write(items) {
+        if (!allowed()) return refused();
+        const item = Array.from(items || []).find((i) => i && i.types && Array.from(i.types).includes("text/plain"));
+        if (!item) return Promise.resolve();
+        return Promise.resolve(item.getType("text/plain")).then((blob) => (typeof blob === "string" ? blob : blob.text())).then((text) => { send(text); });
+      } });
+    } catch (e) {}
+  }
+  // execCommand("copy"/"cut"): the page's copy listeners fill the
+  // clipboard data, else the selection is what's copied (never a
+  // password field's), as a real copy does.
+  const exec = Document.prototype.execCommand;
+  Document.prototype.execCommand = function execCommand(command, ...rest) {
+    const kind = String(command).toLowerCase();
+    if ((kind !== "copy" && kind !== "cut") || !allowed()) return exec.call(this, command, ...rest);
+    const doc = this, el = doc.activeElement;
+    const data = new DataTransfer();
+    let event = null;
+    try { event = new ClipboardEvent(kind, { clipboardData: data, bubbles: true, cancelable: true, composed: true }); } catch (e) {}
+    let text = "";
+    if (event && !(el || doc).dispatchEvent(event)) text = data.getData("text/plain");
+    else if (el && el.tagName === "INPUT" && /^password$/i.test(el.type)) text = "";
+    else if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT") && el.selectionStart != null) text = el.value.slice(el.selectionStart, el.selectionEnd);
+    else text = String(doc.getSelection ? doc.getSelection() : "");
+    if (!send(text)) return false;
+    if (kind === "cut") exec.call(this, "delete", false, null);
+    return true;
+  };
+})()"#;
+
+/// What a page asked to put on the clipboard ([`WRITE_SCRIPT`]): `None`
+/// when empty or larger than [`MAX_WRITE_BYTES`].
+pub fn accept_write(text: String) -> Option<Clipboard> {
+    (!text.is_empty() && text.len() <= MAX_WRITE_BYTES).then_some(Clipboard { text: Some(text), image: None })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +269,15 @@ mod tests {
         assert!(copy_script(true).contains(r#"ClipboardEvent("cut""#));
         assert!(copy_script(false).contains("if (false && text)"));
         assert_eq!(format!("{:?}", Clipboard { text: Some("hunter2".into()), image: None }), "Clipboard(text: 7, image: 0)");
+    }
+
+    #[test]
+    fn page_writes_go_to_the_shell_after_a_gesture_only() {
+        for want in ["morphClip", "writeText", "\"write\"", "execCommand", "isTrusted", "< 5000", "NotAllowedError", "password"] {
+            assert!(WRITE_SCRIPT.contains(want), "WRITE_SCRIPT lacks {want}");
+        }
+        assert_eq!(accept_write(String::new()), None);
+        assert_eq!(accept_write("x".repeat(MAX_WRITE_BYTES + 1)), None);
+        assert_eq!(accept_write("copied".into()), Some(Clipboard { text: Some("copied".into()), image: None }));
     }
 }
