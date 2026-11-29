@@ -994,7 +994,7 @@ mod bridge_tests {
 
 #[cfg(test)]
 mod link_tests {
-    use super::{tab_address, LinkTarget, PopupLook};
+    use super::{LinkTarget, PopupLook, tab_address};
 
     #[test]
     fn featureless_window_opens_become_tabs_and_sized_popups_stay() {
