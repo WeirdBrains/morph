@@ -1,6 +1,6 @@
 [package]
 name = "morph-desktop"
-version = "0.3.0-preview.4"
+version = "0.3.0-preview.5"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

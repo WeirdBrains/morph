@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0-preview.5] - 2026-11-29
+
 A follow-up to [0.3.0-preview.4](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.4) from [Weird Brains](https://weirdbrains.com) with right-click menus, clipboard and new-tab fixes, and current Weirdnet crates. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
 
 - **Menus for selected text and images.** Right-clicking selected text or an image on a page offers Copy, Open image in new tab, Download image and Copy image address, plus the link entries for a linked image. Where WebKit draws its own menu, its Open Image in New Window opens a tab instead. ([#4](https://github.com/WeirdBrains/morph/issues/4))
