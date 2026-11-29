@@ -6,6 +6,20 @@ Morph's agent work has its own handoff doc: [docs/handoff.md](docs/handoff.md). 
 
 Repo: https://github.com/WeirdBrains/morph. A [Weird Brains](https://weirdbrains.com) project.
 
+## 2026-11-29
+
+### Current Weirdnet crates; issues #1 to #4
+
+- **What changed:** branch `weirdnet-pins-2026-11-28`, merged into main with `--no-ff`. No release: preview.4 waits on m3talsmith's review.
+  - Pins at their current releases: weirdnet-net 0.8.3, weirdnet-sync 0.8.5, weirdnet-agent 0.5.11, weirdnet-mcp 0.6.2, weirdnet-model 0.5.5, weirdnet-storage 0.1.2 ([`55474dd`](https://github.com/WeirdBrains/morph/commit/55474dd)). weirdnet-sync 0.8 adds lease voters to `SyncState`; Morph devices are not voters (`voter: None`, [`e8ad579`](https://github.com/WeirdBrains/morph/commit/e8ad579), [`db7eef3`](https://github.com/WeirdBrains/morph/commit/db7eef3)).
+  - [#1](https://github.com/WeirdBrains/morph/issues/1) page scripts' clipboard writes: `navigator.clipboard.writeText`/`write` (text) and `document.execCommand("copy"/"cut")` reach the system clipboard through a `morphClip` message handler on both Linux backends, only within 5 s of a user gesture (otherwise `NotAllowedError`), never from a password field, only from the active, shown tab ([`21b3d99`](https://github.com/WeirdBrains/morph/commit/21b3d99)).
+  - [#2](https://github.com/WeirdBrains/morph/issues/2) `window.open(url)` / `"_blank"` with no features opens a tab, as a `target=_blank` link already did; a blank window the page then navigates becomes a tab at that address. Sized or bar-less windows (OAuth sign-in popups) stay popups ([`bdaaaba`](https://github.com/WeirdBrains/morph/commit/bdaaaba), [`96a035d`](https://github.com/WeirdBrains/morph/commit/96a035d): WebKit reports the window's own default size, so that size counts as none asked).
+  - [#3](https://github.com/WeirdBrains/morph/issues/3) the address bar's right-click menu: Select all, Copy (with a selection), Paste. The bar keeps its text and focus while the menu is open ([`4a127c3`](https://github.com/WeirdBrains/morph/commit/4a127c3), [`08807b2`](https://github.com/WeirdBrains/morph/commit/08807b2)).
+  - [#4](https://github.com/WeirdBrains/morph/issues/4) a page menu for selected text and images where the shell draws pages (native Wayland): Copy, Open image in new tab, Download image (the page's session, the usual download flow), Copy image address, plus the link entries for a linked image. On X11 WebKit's own menu keeps Copy, Save Image As and Copy Image Address, and its "Open Image in New Window" (a bare popup) becomes "Open Image in New Tab" ([`17b8b01`](https://github.com/WeirdBrains/morph/commit/17b8b01), [`8cd6347`](https://github.com/WeirdBrains/morph/commit/8cd6347)).
+- **Checks:** `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (all green). New unit tests: clipboard write gating, featureless vs sized popups, the address and page menu entries, the browser's page menu and page downloads. New xvfb checks (`scripts/xvfb-check.py --only script-copy|address-menu|page-menu`): script_copy (#1, #2), address_context_menu (#3), page_menu (#4, Wayland only); run locally on X11 and headless sway before CI, and in CI's desktop-linux job. **Not tested:** macOS and Windows (their native web views keep their own menus; WKWebView and WebView2 popups were not changed), X11's WebKit image menu by hand.
+- **Left:** [#5](https://github.com/WeirdBrains/morph/issues/5) (page menu on an empty area: Download page with its resources into a picked folder, View source) is not started: it needs a folder picker, a resource walker and a view-source page. [#6](https://github.com/WeirdBrains/morph/issues/6) (lockups on JS-heavy pages, slow resources, URL-bar right-click) was not reproduced here; the URL-bar right-click path is new (#3) and its xvfb check confirms Morph keeps answering after it, but the JS-heavy and slow-resource lockups need a page that shows them.
+- **Next:** m3talsmith's review of preview.4 and these fixes in a dev build; #5; a reproducer for #6.
+
 ## 2026-11-27
 
 ### v0.3.0-preview.4 (pre-release)
