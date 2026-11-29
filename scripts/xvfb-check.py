@@ -3180,7 +3180,7 @@ def main():
     ap.add_argument("--input-bin", help="morph-wl-input (default: next to --bin)")
     ap.add_argument("--local-relay", help="a local relay to link through (weirdnet-device-link's local-relay example)")
     ap.add_argument("--app-server", help="a Weirdnet app behind the local relay (morph-services' serve-app example)")
-    ap.add_argument("--only", choices=["downloads", "windows", "popups", "omnibox", "relays", "profile-lock", "password-saver", "terminal-link"], help="run just this check")
+    ap.add_argument("--only", choices=["downloads", "windows", "popups", "omnibox", "relays", "profile-lock", "password-saver", "terminal-link", "script-copy", "address-menu", "page-menu"], help="run just this check")
     ap.add_argument("--screenshots", help="save screenshots of checks that take them (X11) here")
     args = ap.parse_args()
     start_dns_stub()
@@ -3350,6 +3350,21 @@ def run(args):
             downloads_panel(r, args.bin, display, base, args.screenshots)
             downloads_js_login(r, args.bin, display, base, True)
             downloads_js_login(r, args.bin, display, base, False)
+            return finish(r, args)
+        finally:
+            for proc in (wm, xvfb):
+                if proc and proc.poll() is None:
+                    proc.terminate()
+    if args.only in ("script-copy", "address-menu", "page-menu"):
+        r = Results()
+        try:
+            base = serve_tests()
+            if args.only == "script-copy":
+                script_copy(r, args.bin, display, base)
+            elif args.only == "address-menu":
+                address_context_menu(r, args.bin, display)
+            else:
+                page_menu(r, args.bin, display, base)
             return finish(r, args)
         finally:
             for proc in (wm, xvfb):
