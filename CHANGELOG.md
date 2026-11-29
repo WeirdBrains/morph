@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A follow-up to [0.3.0-preview.4](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.4) from [Weird Brains](https://weirdbrains.com) with right-click menus, clipboard and new-tab fixes, and current Weirdnet crates. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
+
+- **Menus for selected text and images.** Right-clicking selected text or an image on a page offers Copy, Open image in new tab, Download image and Copy image address, plus the link entries for a linked image. Where WebKit draws its own menu, its Open Image in New Window opens a tab instead. ([#4](https://github.com/WeirdBrains/morph/issues/4))
+
+- **Address bar menu.** The address bar has a right-click menu with Select all, Copy and Paste, and keeps its text while the menu is open. ([#3](https://github.com/WeirdBrains/morph/issues/3))
+
+- **Links open in tabs.** `target="_blank"` links and `window.open` calls that ask for no particular size or bars now open a new tab instead of a popup window; sign-in popups that ask for a size stay popups. ([#2](https://github.com/WeirdBrains/morph/issues/2))
+
+- **Page clipboard writes work.** A page's Copy buttons (JavaScript clipboard writes) now reach the system clipboard. ([#1](https://github.com/WeirdBrains/morph/issues/1))
+
+- **macOS is Apple Silicon only.** The Mac download is now `morph-…-aarch64-apple-darwin` (.dmg, .zip) for Apple Silicon Macs; Intel Macs are no longer supported.
+
+- Updated to [weirdnet-net 0.8.3](https://crates.io/crates/weirdnet-net/0.8.3), [weirdnet-sync 0.8.5](https://crates.io/crates/weirdnet-sync/0.8.5), [weirdnet-agent 0.5.11](https://crates.io/crates/weirdnet-agent/0.5.11), [weirdnet-mcp 0.6.2](https://crates.io/crates/weirdnet-mcp/0.6.2), [weirdnet-model 0.5.5](https://crates.io/crates/weirdnet-model/0.5.5) and [weirdnet-storage 0.1.2](https://crates.io/crates/weirdnet-storage/0.1.2).
+
 ## [0.3.0-preview.4] - 2026-11-27
 
 A small follow-up to [0.3.0-preview.3](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.3) from [Weird Brains](https://weirdbrains.com), with two layout fixes and a way to link Morph to a [Ymir](https://github.com/WeirdBrains/ymir) pool. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
