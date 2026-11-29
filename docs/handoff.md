@@ -100,8 +100,8 @@ macOS and Windows now, so the tools' page-world note can go (keep it for `PageWo
   socket. Windows: GUI subsystem (attaches to the parent console for
   `--version`), single instance over a loopback TCP port named in the socket
   file. Default-browser registration says "not on this system yet".
-- **Packaging:** `scripts/macos-dist.sh` (universal `Morph.app`, arm64 +
-  x86_64 via lipo, ad-hoc signed, zip + dmg), `scripts/windows-dist.ps1`
+- **Packaging:** `scripts/macos-dist.sh` (Apple Silicon `Morph.app`,
+  arm64 only since 2026-11-29, ad-hoc signed, zip + dmg), `scripts/windows-dist.ps1`
   (zip with `morph.exe`, MSI from `packaging/windows/morph.wxs`, WiX 5).
   Unsigned: Gatekeeper and SmartScreen steps in `docs/install-macos-windows.md`.
 - **CI:** `desktop-macos` and `desktop-windows` run clippy and the shell's
@@ -120,7 +120,7 @@ macOS and Windows now, so the tools' page-world note can go (keep it for `PageWo
   Pull requests and `release/**` pushes build on `macos-latest`. The smoke
   test is its own job, `desktop-macos-smoke`, always on `macos-latest`
   (windows and screenshots never on the Mac); it downloads the
-  `morph-macos-universal` artifact. The runner moved from repo level to the WeirdBrains org
+  `morph-macos-aarch64` artifact. The runner moved from repo level to the WeirdBrains org
   (2026-11-19, m3talsmith's OK). Xcode 26's Metal Toolchain
   (GPUI's build-time shaders) was installed on the Mac with m3talsmith's OK
   (2026-11-19, `xcodebuild -downloadComponent MetalToolchain`, 17F42) and

@@ -170,7 +170,7 @@ class RoadmapPage extends StatelessComponent {
                   'Tarball, zip, deb, rpm, Nix flake and morph-bin on TAUR. ARM64 waits for an ARM64 build runner.',
                 ),
                 _row(
-                  'macOS (universal)',
+                  'macOS (Apple Silicon)',
                   Status.shipped,
                   'dmg and zip, ad-hoc signed, not notarized.',
                 ),

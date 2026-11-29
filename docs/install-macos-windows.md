@@ -8,10 +8,10 @@ and check the file against the release's `SHA256SUMS`.
 
 ## macOS (11 Big Sur or later; Apple silicon and Intel)
 
-The app is universal (arm64 + x86_64) and ad-hoc signed, not notarized.
+The app is for Apple Silicon Macs only (arm64; Intel Macs are not supported) and ad-hoc signed, not notarized.
 
-1. Download `morph-<version>-universal-apple-darwin.dmg` (or the `.zip`).
-2. Check it: `shasum -a 256 morph-*-universal-apple-darwin.dmg` and compare
+1. Download `morph-<version>-aarch64-apple-darwin.dmg` (or the `.zip`).
+2. Check it: `shasum -a 256 morph-*-aarch64-apple-darwin.dmg` and compare
    with `SHA256SUMS`.
 3. Open the dmg and drag **Morph** to **Applications** (from the zip: double-click
    it and move `Morph.app` to Applications).

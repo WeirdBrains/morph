@@ -102,7 +102,7 @@ window system, and popups are real windows.
     and on macOS every Ctrl shortcut also takes Cmd. Single instance: the
     Unix socket on macOS, a loopback TCP port named in the same file on
     Windows. Making Morph the default browser is Linux-only so far.
-    Packaging: a universal `Morph.app` (zip, dmg; ad-hoc signed) and a
+    Packaging: an Apple Silicon (arm64 only) `Morph.app` (zip, dmg; ad-hoc signed) and a
     Windows zip and MSI (WiX v5), all unsigned
     (`docs/install-macos-windows.md`).
 - **Wayland (since phase 6, 2026-11-15).** On a Wayland session the shell runs

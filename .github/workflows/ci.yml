@@ -247,14 +247,14 @@ jobs:
           if-no-files-found: warn
 
   # The GPUI desktop shell on macOS (WKWebView child views): clippy and the
-  # shell's tests, then a universal Morph.app (arm64 + x86_64) in a zip and a
+  # shell's tests, then an Apple Silicon Morph.app (arm64 only) in a zip and a
   # dmg (scripts/macos-dist.sh). Pull requests build on GitHub's macOS
   # runners. Pushes to main, tags and manual runs build on the self-hosted
   # macOS runner (label weirdbrains-mac) when the repo variable
   # MAC_RUNNER is "on" (gh variable set MAC_RUNNER --body on; unset or
   # anything else keeps them hosted): never pull requests, so a fork's code
   # never runs on a personal machine. On the Mac nothing is
-  # installed (Rust, both darwin targets, clippy, Xcode CLT and cmake are
+  # installed (Rust, the aarch64-apple-darwin target, clippy, Xcode CLT and cmake are
   # already there), HOME and MORPH_HOME point at a throwaway dir, and the
   # target dir and dist/ are deleted at the end so builds don't pile up.
   # The smoke test (windows, screenshots) is desktop-macos-smoke, always on
@@ -277,7 +277,7 @@ jobs:
         if: runner.environment == 'github-hosted'
         with:
           components: clippy
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
         with:
@@ -295,7 +295,7 @@ jobs:
           for t in cargo rustup clippy-driver cmake clang lipo codesign hdiutil python3; do
             command -v "$t" >/dev/null || { echo "::error::$t is missing on the self-hosted Mac (not installing it)"; exit 1; }
           done
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+          for target in aarch64-apple-darwin; do
             rustup target list --installed | grep -qx "$target" || { echo "::error::Rust target $target is missing on the self-hosted Mac (not installing it)"; exit 1; }
           done
           # GPUI compiles its Metal shaders at build time; Xcode 26 ships the
@@ -321,10 +321,10 @@ jobs:
         run: scripts/macos-dist.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: morph-macos-universal
+          name: morph-macos-aarch64
           path: |
-            dist/morph-*-universal-apple-darwin.zip
-            dist/morph-*-universal-apple-darwin.dmg
+            dist/morph-*-aarch64-apple-darwin.zip
+            dist/morph-*-aarch64-apple-darwin.dmg
             dist/SHA256SUMS-macos
           if-no-files-found: error
       - name: Clean up the build (self-hosted)
@@ -347,19 +347,19 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
-          name: morph-macos-universal
+          name: morph-macos-aarch64
           path: dist
       - name: Smoke test
         env:
           MORPH_REQUIRE_QR: "1"
         run: |
           python3 -m pip install --user --break-system-packages zxing-cpp pillow
-          zip="$(ls dist/morph-*-universal-apple-darwin.zip)"
-          version="$(basename "$zip")"; version="${version#morph-}"; version="${version%-universal-apple-darwin.zip}"
+          zip="$(ls dist/morph-*-aarch64-apple-darwin.zip)"
+          version="$(basename "$zip")"; version="${version#morph-}"; version="${version%-aarch64-apple-darwin.zip}"
           (cd dist && shasum -a 256 -c SHA256SUMS-macos)
           rm -rf /tmp/smoke && mkdir -p /tmp/smoke
           ditto -x -k "$zip" /tmp/smoke
-          hdiutil verify dist/morph-*-universal-apple-darwin.dmg
+          hdiutil verify dist/morph-*-aarch64-apple-darwin.dmg
           # Registered as a browser and for weirdnet-morph:// (macOS lists it under Default web browser).
           plist=/tmp/smoke/Morph.app/Contents/Info.plist
           plutil -lint "$plist"
@@ -369,7 +369,7 @@ jobs:
           # not always name the volume.
           mnt=/tmp/morph-dmg
           mkdir -p "$mnt"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/morph-*-universal-apple-darwin.dmg
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/morph-*-aarch64-apple-darwin.dmg
           grep -q weirdnet-morph "$mnt/Morph.app/Contents/Info.plist"
           hdiutil detach "$mnt"
           python3 scripts/desktop-smoke.py /tmp/smoke/Morph.app/Contents/MacOS/morph --version "$version" --screenshot dist/smoke-macos.png

@@ -77,8 +77,8 @@ now tries real pages in a child process and keeps what paints; off-screen pages 
 shared-memory buffers. Build `v0.2.0-alpha.7`.
 
 2026-11-15, phase 7: the GPUI desktop shell builds and runs on macOS (WKWebView) and
-Windows (WebView2) through the same web view trait; CI builds a universal Morph.app (zip,
-dmg) and a Windows zip and MSI and smoke-tests a real window and page on both. Unsigned.
+Windows (WebView2) through the same web view trait; CI builds an Apple Silicon Morph.app
+(arm64 only since 2026-11-29; zip, dmg) and a Windows zip and MSI and smoke-tests a real window and page on both. Unsigned.
 The release script (weirdnet-project-helpers 0.3.0) now cuts the pre-releases. Build
 `v0.2.0-alpha.8`.
 
