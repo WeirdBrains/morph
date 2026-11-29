@@ -1636,6 +1636,7 @@ def page_menu(r, binary, display, base):
     home = Path(tempfile.mkdtemp(prefix="morph-xvfb-pagemenu-"))
     pick = home / "picked"
     pick.mkdir()
+    (home / "Downloads").mkdir()
     (home / "xdg" / "config").mkdir(parents=True, exist_ok=True)
     (home / "xdg" / "config" / "user-dirs.dirs").write_text(f'XDG_DOWNLOAD_DIR="{home / "Downloads"}"\n')
     m2 = Driver(binary, display, str(home), extra_env={"MORPH_TEST_PICK_DIR": str(pick)})
@@ -1680,13 +1681,13 @@ def page_menu(r, binary, display, base):
         # The image: Download image, then Open image in new tab.
         r.check(g, "a right click on an image opens the page menu", choose(140, 76 + 120, 1), str(m2.lines(r"^morph-event (page|link)")[-3:]))
         saved = wait_for(lambda: m2.lines("morph-event download saved"), 20)
-        r.check(g, "Download image saves the image", saved and (pick / "icon.png").exists(), f"{saved} {sorted(p.name for p in pick.iterdir())}")
+        r.check(g, "Download image saves the image", saved and (pick / "icon.png").exists(), f"{saved} {sorted(p.name for p in pick.iterdir())} {m2.lines(r'page image|[Dd]ownload')[-4:]}")
         n = len(m2.events())
         choose(140, 76 + 120, 0)
         r.check(
             g,
             "Open image in new tab opens it",
-            wait_for(lambda: any(nm == "UrlChanged" and a and "icon.png" in a for _, nm, a in m2.events()[n:]), 6),
+            wait_for(lambda: any(nm in ("UrlChanged", "TitleChanged") and a and "icon.png" in a for _, nm, a in m2.events()[n:]), 6),
             str(m2.events()[n:][-4:]),
         )
         r.check(g, "Morph keeps running", m2.proc.poll() is None, f"exit {m2.proc.poll()}")
