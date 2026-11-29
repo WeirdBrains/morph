@@ -1480,8 +1480,81 @@ def page_clipboard(r, binary, display, base, wayland):
         m2.stop()
 
 
-MAIN_MENU = ["New tab", "New window", "Find in page", "Bookmarks", "History", "Downloads", "Identity", "Profiles", "Lock profile", "Settings", "About Morph", "Quit"]
-MENU_SEPARATED = {"Find in page", "Identity", "About Morph", "Quit"}
+def script_copy(r, binary, display, base):
+    """A page's "copy" buttons reach the clipboard (navigator.clipboard
+    .writeText and execCommand("copy"), issue #1), a write with no click
+    first is refused, and window.open(url, "_blank") with no features opens
+    a tab, not a popup window (issue #2), also for a blank window the page
+    then sends somewhere."""
+    m2 = Driver(binary, display, tempfile.mkdtemp(prefix="morph-xvfb-scriptcopy-"))
+    try:
+        win = wait_for(lambda: m2.own_window(), 20)
+        r.check("script copy", "a Morph for the copy page opens", win)
+        if not win:
+            return
+        before = len(m2.events())
+        if not hand_to(r, "script copy", binary, base + "script-copy.html", m2.env):
+            return
+
+        def st():
+            for _, n, a in reversed(m2.events()[before:]):
+                if n == "TitleChanged" and a and '"W{' in a:
+                    return json.loads(json.loads(a)[1:])
+            return None
+
+        def settle(want):
+            return wait_for(lambda: want(st() or {}) and st(), 5) or st() or {}
+
+        alive = lambda: m2.proc.poll() is None  # noqa: E731
+        got = settle(lambda s: s.get("z"))
+        r.check("script copy", "the copy page loads", bool(got), "no state")
+        if not got:
+            return
+        r.check("script copy", "a clipboard write with no click first is refused", got.get("z") == "err:NotAllowedError", str(got))
+        time.sleep(1)
+        win = m2.window("W\\{") or win
+        m2.activate(win)
+
+        def paste_back():
+            m2.click(win, 400, 76 + 60)
+            time.sleep(0.5)
+            m2.key("ctrl+a", delay=0.3)
+            m2.key("ctrl+v", delay=0.8)
+
+        m2.click(win, 150, 76 + 38)
+        got = settle(lambda s: s.get("a"))
+        r.check("script copy", "navigator.clipboard.writeText after a click resolves", got.get("a") == "ok", str(got))
+        paste_back()
+        got = settle(lambda s: s.get("t") == "copied by writeText")
+        r.check("script copy", "what writeText copied pastes (the system clipboard has it)", got.get("t") == "copied by writeText", str(got))
+        m2.click(win, 150, 76 + 88)
+        got = settle(lambda s: s.get("b"))
+        r.check("script copy", 'execCommand("copy") after a click reports success', got.get("b") == "true", str(got))
+        paste_back()
+        got = settle(lambda s: s.get("t") == "copied by execCommand")
+        r.check("script copy", 'what execCommand("copy") copied pastes', got.get("t") == "copied by execCommand", str(got))
+        r.check("script copy", "Morph keeps running", alive(), f"exit {m2.proc.poll()}")
+        if not alive():
+            return
+
+        def opened(query):
+            return any(f"keys.html?{query}" in line for line in m2.lines(r"OpenLink \{"))
+
+        popups = lambda: [n for _, n, _ in m2.events()[before:] if n == "PopupOpened"]  # noqa: E731
+        m2.click(win, 150, 76 + 138)
+        r.check("script copy", 'window.open(url, "_blank") opens a tab', wait_for(lambda: opened("blank"), 6), str(m2.lines(r"OpenLink|Popup")[-4:]))
+        m2.activate(win)
+        m2.click(win, 150, 76 + 188)
+        r.check(
+            "script copy",
+            'a blank window.open("", "_blank") the page then sends somewhere opens a tab',
+            wait_for(lambda: opened("later"), 6),
+            str(m2.lines(r"OpenLink|Popup")[-4:]),
+        )
+        time.sleep(2.0)
+        r.check("script copy", "and neither became a popup window", not popups(), str(popups()))
+    finally:
+        m2.stop()
 
 
 def main_menu(r, binary, display):
@@ -3244,6 +3317,7 @@ def run(args):
         downloads_js_login(r, args.bin, display, base, False)
         select_menu(r, args.bin, display, base)
         page_clipboard(r, args.bin, display, base, args.wayland)
+        script_copy(r, args.bin, display, base)
         main_menu(r, args.bin, display)
         popup_backing(r, args.bin, display, args.screenshots)
         suggestions_check(r, args.bin, display, args.screenshots)

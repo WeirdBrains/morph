@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- Script clipboard writes and featureless window.open, for
+     scripts/xvfb-check.py (issues #1 and #2): "copy" buttons that use
+     navigator.clipboard.writeText and document.execCommand("copy"), a write
+     with no click first (refused), and window.open(url, "_blank") calls that
+     should open tabs. The state is in a JSON title "W{...}". -->
+<html>
+<head><meta charset="utf-8"><title>loading</title>
+<style>
+  body { margin: 0; font: 14px sans-serif }
+  button { position: absolute; left: 40px; width: 220px; height: 36px }
+  #a { top: 20px } #b { top: 70px } #c { top: 120px } #d { top: 170px }
+  #t { position: absolute; left: 300px; top: 20px; width: 360px; height: 120px }
+</style>
+</head>
+<body>
+<button id="a">writeText</button>
+<button id="b">execCommand copy</button>
+<button id="c">window.open _blank</button>
+<button id="d">blank window, then location</button>
+<textarea id="t"></textarea>
+<script>
+  const s = { a: "", b: "", c: "", d: "", z: "", t: "" };
+  const report = () => { s.t = document.getElementById("t").value; document.title = "W" + JSON.stringify(s); };
+  // No click yet: refused, as in other browsers.
+  (navigator.clipboard ? navigator.clipboard.writeText("not allowed") : Promise.reject(new Error("no clipboard")))
+    .then(() => { s.z = "ok"; report(); }, (e) => { s.z = "err:" + e.name; report(); });
+  document.getElementById("a").onclick = () => {
+    navigator.clipboard.writeText("copied by writeText").then(() => { s.a = "ok"; report(); }, (e) => { s.a = "err:" + e.name; report(); });
+  };
+  document.getElementById("b").onclick = () => {
+    const area = document.createElement("textarea");
+    area.value = "copied by execCommand";
+    document.body.appendChild(area);
+    area.select();
+    s.b = String(document.execCommand("copy"));
+    area.remove();
+    report();
+  };
+  document.getElementById("c").onclick = () => {
+    const w = window.open("keys.html?blank", "_blank");
+    s.c = w ? "window" : "null";
+    report();
+  };
+  document.getElementById("d").onclick = () => {
+    const w = window.open("", "_blank");
+    if (w) w.location.href = location.origin + "/keys.html?later";
+    s.d = w ? "window" : "null";
+    report();
+  };
+  document.addEventListener("input", report);
+  report();
+</script>
+</body>
+</html>

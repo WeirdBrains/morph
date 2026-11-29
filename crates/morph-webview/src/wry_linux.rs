@@ -150,6 +150,37 @@ pub(crate) struct Popup {
 
 pub(crate) type Popups = Rc<RefCell<HashMap<ViewId, Vec<Popup>>>>;
 
+/// Where a window a page opened is: waiting for its features, shown as a
+/// window, or handed to the shell as a tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PopupState {
+    Pending,
+    Shown,
+    Tab,
+}
+
+/// How long a blank window opened with no features waits for the page to
+/// send it somewhere (then it becomes a tab) before it shows as a window.
+const BLANK_POPUP_WAIT: Duration = Duration::from_millis(1500);
+
+/// The longest a window a page opened stays hidden waiting for WebKit's
+/// `ready-to-show`.
+const POPUP_SHOW_WAIT: Duration = Duration::from_secs(3);
+
+/// The features WebKit read from the page's `window.open` call.
+fn popup_look(engine: &webkit2gtk::WebView) -> Option<crate::PopupLook> {
+    use webkit2gtk::{WebViewExt, WindowPropertiesExt};
+    let p = engine.window_properties()?;
+    let geometry = p.geometry();
+    Some(crate::PopupLook {
+        toolbar: p.is_toolbar_visible(),
+        menubar: p.is_menubar_visible(),
+        locationbar: p.is_locationbar_visible(),
+        width: geometry.width(),
+        height: geometry.height(),
+    })
+}
+
 /// The wry backend for one shell window.
 pub struct WryBackend {
     parent: XlibParent,
@@ -1012,6 +1043,9 @@ pub(crate) fn popup_handler(
         };
         let engine = view.webview();
         attach_bridge(&engine, &bridge, &view_bridge, false);
+        // Shown once WebKit has the page's window features (`ready-to-show`):
+        // a window opened with none becomes a tab (issue #2).
+        let state: Rc<Cell<PopupState>> = Rc::new(Cell::new(PopupState::Pending));
         let title_window = window.clone();
         let q = queue.clone();
         engine.connect_title_notify(move |v| {
@@ -1049,14 +1083,80 @@ pub(crate) fn popup_handler(
         let q = queue.clone();
         let list = popups.clone();
         let key = window.clone();
+        let st = state.clone();
         window.connect_destroy(move |_| {
             if let Some(popups) = list.borrow_mut().get_mut(&tab) {
                 popups.retain(|p| p.window != key);
             }
-            q.borrow_mut().push((tab, Event::PopupClosed));
+            if st.get() == PopupState::Shown {
+                q.borrow_mut().push((tab, Event::PopupClosed));
+            }
         });
-        window.show_all();
-        queue.borrow_mut().push((tab, Event::PopupOpened { url }));
+        let show: Rc<dyn Fn()> = Rc::new({
+            let (window, state, queue, url) = (window.clone(), state.clone(), queue.clone(), url.clone());
+            move || {
+                if state.get() == PopupState::Pending {
+                    state.set(PopupState::Shown);
+                    window.show_all();
+                    queue.borrow_mut().push((tab, Event::PopupOpened { url: url.clone() }));
+                }
+            }
+        });
+        let to_tab: Rc<dyn Fn(String)> = Rc::new({
+            let (window, state, queue) = (window.clone(), state.clone(), queue.clone());
+            move |address| {
+                if state.get() != PopupState::Pending {
+                    return;
+                }
+                state.set(PopupState::Tab);
+                queue.borrow_mut().push((tab, Event::OpenLink { url: address, target: crate::LinkTarget::NewTab }));
+                // Not inside the engine's own signal.
+                let window = window.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    // SAFETY: GTK owns the window; it was never shown.
+                    unsafe { window.destroy() };
+                });
+            }
+        });
+        let (s, t) = (show.clone(), to_tab.clone());
+        let first_url = url.clone();
+        engine.connect_ready_to_show(move |engine| {
+            if !popup_look(engine).is_some_and(|look| look.opens_as_tab()) {
+                return s();
+            }
+            if let Some(address) = crate::tab_address(&first_url) {
+                engine.stop_loading();
+                return t(address.to_string());
+            }
+            // A blank window the page navigates next (`w = window.open();
+            // w.location = …`): the tab takes that address. One that only
+            // gets written into stays a window.
+            let (s, t) = (s.clone(), t.clone());
+            engine.connect_decide_policy(move |_, decision, kind| {
+                use webkit2gtk::{NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt, PolicyDecisionType, URIRequestExt};
+                if kind != PolicyDecisionType::NavigationAction {
+                    return false;
+                }
+                let address = decision
+                    .dynamic_cast_ref::<NavigationPolicyDecision>()
+                    .and_then(|d| d.navigation_action())
+                    .and_then(|a| a.request())
+                    .and_then(|r| r.uri())
+                    .map(|u| u.to_string());
+                match address.as_deref().and_then(crate::tab_address) {
+                    Some(address) => {
+                        t(address.to_string());
+                        decision.ignore();
+                        true
+                    }
+                    None => false,
+                }
+            });
+            let s = s.clone();
+            gtk::glib::timeout_add_local_once(BLANK_POPUP_WAIT, move || s());
+        });
+        // Should WebKit never say it is ready, the window shows anyway.
+        gtk::glib::timeout_add_local_once(POPUP_SHOW_WAIT, move || show());
         popups.borrow_mut().entry(tab).or_default().push(Popup { window, _view: view });
         NewWindowResponse::Create { webview: engine }
     }

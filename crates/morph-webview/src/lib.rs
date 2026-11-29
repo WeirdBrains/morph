@@ -156,6 +156,38 @@ impl LinkTarget {
     const TAB_KEYS: u32 = 4 | 1 << 26 | 1 << 28;
 }
 
+/// What a page asked of a window it opened (`window.open`'s features, as
+/// the engine reports them).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PopupLook {
+    pub toolbar: bool,
+    pub menubar: bool,
+    pub locationbar: bool,
+    /// The size it asked for, 0 when none.
+    pub width: i32,
+    pub height: i32,
+}
+
+impl PopupLook {
+    /// Whether the window should be a tab instead: `window.open(url)` or
+    /// `window.open(url, "_blank")` with no features keeps every bar and
+    /// asks for no size, as a `target=_blank` link does, so it opens a tab
+    /// as in other browsers. A size or hidden bars (a sign-in popup's
+    /// `"width=500,height=600"`, `"popup"`) keep a popup window.
+    pub fn opens_as_tab(&self) -> bool {
+        self.toolbar && self.menubar && self.locationbar && self.width <= 0 && self.height <= 0
+    }
+}
+
+/// The address a window that opens as a tab ([`PopupLook::opens_as_tab`])
+/// takes there: a web or file address. `None` for a blank window
+/// (`about:blank`, the page fills it in or navigates it afterwards) or a
+/// script address.
+pub fn tab_address(url: &str) -> Option<&str> {
+    let lower = url.trim().to_ascii_lowercase();
+    ["http://", "https://", "file://"].iter().any(|s| lower.starts_with(s)).then_some(url.trim())
+}
+
 /// Something a web view reports. Delivered by [`Backend::poll`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -962,7 +994,20 @@ mod bridge_tests {
 
 #[cfg(test)]
 mod link_tests {
-    use super::LinkTarget;
+    use super::{tab_address, LinkTarget, PopupLook};
+
+    #[test]
+    fn featureless_window_opens_become_tabs_and_sized_popups_stay() {
+        let blank = PopupLook { toolbar: true, menubar: true, locationbar: true, width: 0, height: 0 };
+        assert!(blank.opens_as_tab(), "window.open(url, \"_blank\")");
+        assert!(!PopupLook { width: 500, height: 600, ..blank }.opens_as_tab(), "a sized sign-in popup");
+        assert!(!PopupLook { toolbar: false, menubar: false, locationbar: false, ..blank }.opens_as_tab(), "\"popup\"");
+        assert_eq!(tab_address("https://example.com/a"), Some("https://example.com/a"));
+        assert_eq!(tab_address(" HTTP://example.com "), Some("HTTP://example.com"));
+        assert_eq!(tab_address("about:blank"), None);
+        assert_eq!(tab_address(""), None);
+        assert_eq!(tab_address("javascript:void(0)"), None);
+    }
 
     #[test]
     fn shift_opens_a_window_and_every_other_click_a_tab() {
