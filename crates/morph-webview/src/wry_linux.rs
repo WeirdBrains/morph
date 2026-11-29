@@ -167,10 +167,10 @@ const BLANK_POPUP_WAIT: Duration = Duration::from_millis(1500);
 /// `ready-to-show`.
 const POPUP_SHOW_WAIT: Duration = Duration::from_secs(3);
 
-/// The features WebKit read from the page's `window.open` call.
 /// A popup window's size when its page asked for none.
 const POPUP_SIZE: (i32, i32) = (800, 600);
 
+/// The features WebKit read from the page's `window.open` call.
 fn popup_look(engine: &webkit2gtk::WebView) -> Option<crate::PopupLook> {
     use webkit2gtk::{WebViewExt, WindowPropertiesExt};
     let p = engine.window_properties()?;
@@ -1039,6 +1039,9 @@ pub(crate) fn popup_handler(
         }
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         let asked = features.size.map(|s| (s.width as i32, s.height as i32));
+        // WebKit gives a window opened with no size its opener's window
+        // size (WebCore's createWindow), so that size is not a request.
+        let opener_size = features.opener.webview.toplevel().and_then(|w| w.downcast::<gtk::Window>().ok()).map(|w| w.size());
         let (w, h) = asked.unwrap_or(POPUP_SIZE);
         window.set_default_size(w.max(200), h.max(150));
         window.set_title("Morph");
@@ -1138,12 +1141,14 @@ pub(crate) fn popup_handler(
         let (s, t) = (show.clone(), to_tab.clone());
         let first_url = url.clone();
         engine.connect_ready_to_show(move |engine| {
-            // WebKit reports the window's own size when the page asked for
-            // none: the size this window was given, not a request.
-            let look = popup_look(engine)
-                .map(|l| if asked.is_none() && (l.width, l.height) == POPUP_SIZE { crate::PopupLook { width: 0, height: 0, ..l } } else { l });
+            // With no size asked, WebKit reports this window's own size or
+            // its opener's: neither is a request.
+            let look = popup_look(engine).map(|l| {
+                let size = (l.width, l.height);
+                if asked.is_none() && (size == POPUP_SIZE || Some(size) == opener_size) { crate::PopupLook { width: 0, height: 0, ..l } } else { l }
+            });
             if std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1") {
-                println!("morph-event popup look {look:?}");
+                println!("morph-event popup look {look:?} opener {opener_size:?}");
             }
             if !look.is_some_and(|look| look.opens_as_tab()) {
                 return s();
