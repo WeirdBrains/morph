@@ -1,7 +1,7 @@
 {
-  "version": "0.3.0-preview.4",
+  "version": "0.3.0-preview.5",
   "x86_64-linux": {
-    "url": "https://github.com/WeirdBrains/morph/releases/download/v0.3.0-preview.4/morph-0.3.0-preview.4-x86_64-unknown-linux-gnu.tar.gz",
-    "sha256": "4923ca87a1269a9c8a5587793b32a40f78ecef62ccdb9ed32f4426798e2056cc"
+    "url": "https://github.com/WeirdBrains/morph/releases/download/v0.3.0-preview.5/morph-0.3.0-preview.5-x86_64-unknown-linux-gnu.tar.gz",
+    "sha256": "3b4b33e9babe2ca7948a1ee77e693c0212dfb722dda323d4e5bff366a0aa038a"
   }
 }
