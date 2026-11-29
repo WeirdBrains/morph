@@ -357,6 +357,10 @@ enum MenuCommand {
     Position(TabPosition),
     /// Search with this engine in this tab (the selector left of the address).
     Engine(&'static str),
+    /// The address bar's own menu (a right click on it).
+    AddressSelectAll,
+    AddressCopy,
+    AddressPaste,
 }
 
 /// The main menu or a tab's context menu: rows (as a list's state, for the
@@ -1145,6 +1149,11 @@ impl BrowserView {
     /// pages the shell draws, the page's).
     fn sync_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let want = self.browser.address_focused();
+        // An open menu keeps the keys (the address bar's own menu opens
+        // while the bar keeps its focus and selection).
+        if want && self.shell_menu.is_some() {
+            return;
+        }
         if want && !self.address_focus.is_focused(window) {
             window.focus(&self.address_focus, cx);
         } else if !want && self.mirrored_focus && self.address_focus.is_focused(window) {
@@ -1352,6 +1361,20 @@ impl BrowserView {
         self.open_shell_menu("tab-menu", entries, at, window, cx);
     }
 
+    /// A right click on the address bar: focus it (everything selected, as a
+    /// first click does) and show its menu.
+    fn on_address_right_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        if !self.browser.address_focused() {
+            self.browser.focus_address();
+            self.sync_focus(window, cx);
+        }
+        self.close_address_menu(cx);
+        let entries = address_menu_entries(self.browser.address().selected_text().is_some_and(|t| !t.is_empty()));
+        log_event("address context menu open");
+        self.open_shell_menu("address-context-menu", entries, event.position, window, cx);
+    }
+
     /// A right click on a link in a page the shell draws: open it in a new
     /// tab or window, or copy its address. (Pages in windows of their own
     /// show WebKit's menu, with the same entries.)
@@ -1411,6 +1434,28 @@ impl BrowserView {
             MenuCommand::CloseOthers(tab) => self.browser.close_other_tabs(tab),
             MenuCommand::Position(position) => cx.emit(ShellRequest::Change(SettingsChange::Position(position))),
             MenuCommand::Engine(id) => self.browser.set_tab_engine(id),
+            MenuCommand::AddressSelectAll => {
+                if !self.browser.address_focused() {
+                    self.browser.focus_address();
+                }
+                self.edit(cx, |f| f.select_all());
+                log_event("address select all");
+            }
+            MenuCommand::AddressCopy => {
+                if let Some(text) = self.browser.address().selected_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+                    log_event("address copy");
+                }
+            }
+            MenuCommand::AddressPaste => {
+                if !self.browser.address_focused() {
+                    self.browser.focus_address();
+                }
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    self.edit_with(cx, false, |f| f.replace(None, &text));
+                    log_event("address paste");
+                }
+            }
         }
         self.sync_focus(window, cx);
         cx.notify();
@@ -1826,6 +1871,7 @@ impl BrowserView {
                         .size_full(),
                     )
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_address_mouse_down))
+                    .on_mouse_down(MouseButton::Right, cx.listener(Self::on_address_right_down))
                     .on_mouse_move(cx.listener(Self::on_address_mouse_move))
                     .on_mouse_up(MouseButton::Left, cx.listener(Self::on_address_mouse_up))
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_address_mouse_up))
@@ -3405,6 +3451,17 @@ fn hit_probe(entity: Entity<BrowserView>, name: String) -> impl IntoElement {
 }
 
 /// `MORPH_LOG_EVENTS=1`.
+/// The address bar's menu (issue #3): Select all, Copy (when something is
+/// selected) and Paste. The clipboard is not read to open it (reading it can
+/// wait on another app), so Paste is always offered.
+fn address_menu_entries(has_selection: bool) -> Vec<(Row, MenuCommand)> {
+    vec![
+        (Row::new("Select all"), MenuCommand::AddressSelectAll),
+        (Row { enabled: has_selection, ..Row::new("Copy") }, MenuCommand::AddressCopy),
+        (Row::new("Paste"), MenuCommand::AddressPaste),
+    ]
+}
+
 fn log_events() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1"))
@@ -3455,6 +3512,22 @@ fn step(from: Option<usize>, count: usize, down: bool) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_address_bar_menu_selects_copies_and_pastes() {
+        use super::{MenuCommand, address_menu_entries};
+        let rows = |sel| address_menu_entries(sel).into_iter().map(|(r, c)| (r.label.to_string(), r.enabled, c)).collect::<Vec<_>>();
+        assert_eq!(
+            rows(true),
+            vec![
+                ("Select all".to_string(), true, MenuCommand::AddressSelectAll),
+                ("Copy".to_string(), true, MenuCommand::AddressCopy),
+                ("Paste".to_string(), true, MenuCommand::AddressPaste),
+            ]
+        );
+        assert!(!rows(false)[1].1, "Copy needs a selection");
+        assert!(rows(false)[2].1, "Paste is always offered");
+    }
+
     use gpui::{Bounds, point, px, size};
 
     use super::{MENU_WIDTH, main_menu_origin};

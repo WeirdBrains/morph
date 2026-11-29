@@ -1557,6 +1557,72 @@ def script_copy(r, binary, display, base):
         m2.stop()
 
 
+def address_context_menu(r, binary, display):
+    """A right click on the address bar shows Select all, Copy and Paste,
+    and each works; Morph keeps answering (issues #3, #6)."""
+    g = "address menu"
+    m2 = Driver(binary, display, tempfile.mkdtemp(prefix="morph-xvfb-addrmenu-"), {"MORPH_LOG_LAYOUT": "1"})
+    try:
+        win = wait_for(lambda: m2.own_window(), 20)
+        s0 = wait_for(lambda: state(m2), 20)
+        if not (win and s0):
+            r.check(g, "a Morph opens with its page", False, "no window or page")
+            return
+        time.sleep(1.0)
+        win = m2.own_window() or win
+        m2.activate(win)
+        settled_layout(m2, win, s0)
+
+        def omnibox():
+            found = m2.lines(r"^morph-event omnibox ")
+            mt = re.search(r'omnibox text=("(?:[^"\\]|\\.)*") selection=(\d+)\.\.(\d+)', found[-1]) if found else None
+            return (json.loads(mt.group(1)), int(mt.group(2)), int(mt.group(3))) if mt else None
+
+        # The middle of the bar, from its logged layout (else a guess).
+        x, y = 300, 55
+        rows = m2.lines(r"^morph-event address text_w=")
+        mt = re.search(r"bar_w=(\d+) scroll=-?\d+ right=(\d+)", rows[-1]) if rows else None
+        if mt:
+            x = int(mt.group(2)) - int(mt.group(1)) // 2
+
+        def choose(row):
+            n = len(m2.lines(r"^morph-event address context menu open"))
+            m2.click_with(win, x, y, button=3)
+            if not wait_for(lambda: len(m2.lines(r"^morph-event address context menu open")) > n, 4):
+                return False
+            time.sleep(0.5)
+            m2.click(win, x + 60, y + 18 + 26 * row)
+            time.sleep(0.8)
+            return True
+
+        m2.key("ctrl+l", delay=0.8)
+        m2.type("hello menu")
+        m2.key("Escape", delay=0.3)
+        m2.key("End", delay=0.5)
+        r.check(g, "a right click on the address bar opens its menu", choose(0), str(m2.lines(r"^morph-event (address|omnibox)")[-3:]))
+        r.check(g, "Select all selects the whole address", wait_for(lambda: m2.lines(r"^morph-event address select all") and (omnibox() or ("", 0, 0))[1:] == (0, len("hello menu")), 4), str(omnibox()))
+        choose(1)
+        r.check(g, "Copy copies it", wait_for(lambda: m2.lines(r"^morph-event address copy"), 4), str(m2.lines(r"^morph-event address")[-3:]))
+        m2.key("ctrl+a", delay=0.3)
+        m2.key("BackSpace", delay=0.5)
+        choose(2)
+        r.check(g, "Paste puts it back", wait_for(lambda: (omnibox() or ("",))[0] == "hello menu", 4), str(omnibox()))
+        alive = m2.proc.poll() is None
+        r.check(g, "Morph keeps running", alive, f"exit {m2.proc.poll()}")
+        if alive:
+            # Still answering: Escape and a new tab go through.
+            m2.key("Escape", delay=0.3)
+            n = len(m2.events())
+            m2.key("ctrl+t", delay=1.0)
+            r.check(g, "and answering (Ctrl+T opens a tab)", wait_for(lambda: any(t == 2 for t, _, _ in m2.events()[n:]), 6), focus_info(m2))
+    finally:
+        m2.stop()
+
+
+MAIN_MENU = ["New tab", "New window", "Find in page", "Bookmarks", "History", "Downloads", "Identity", "Profiles", "Lock profile", "Settings", "About Morph", "Quit"]
+MENU_SEPARATED = {"Find in page", "Identity", "About Morph", "Quit"}
+
+
 def main_menu(r, binary, display):
     """Every entry of the ☰ menu, clicked with the mouse in a fresh Morph,
     does what it says (the menu opened but its entries did nothing in
@@ -3318,6 +3384,7 @@ def run(args):
         select_menu(r, args.bin, display, base)
         page_clipboard(r, args.bin, display, base, args.wayland)
         script_copy(r, args.bin, display, base)
+        address_context_menu(r, args.bin, display)
         main_menu(r, args.bin, display)
         popup_backing(r, args.bin, display, args.screenshots)
         suggestions_check(r, args.bin, display, args.screenshots)
