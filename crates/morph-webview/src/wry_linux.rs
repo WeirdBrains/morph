@@ -168,6 +168,9 @@ const BLANK_POPUP_WAIT: Duration = Duration::from_millis(1500);
 const POPUP_SHOW_WAIT: Duration = Duration::from_secs(3);
 
 /// The features WebKit read from the page's `window.open` call.
+/// A popup window's size when its page asked for none.
+const POPUP_SIZE: (i32, i32) = (800, 600);
+
 fn popup_look(engine: &webkit2gtk::WebView) -> Option<crate::PopupLook> {
     use webkit2gtk::{WebViewExt, WindowPropertiesExt};
     let p = engine.window_properties()?;
@@ -1035,7 +1038,8 @@ pub(crate) fn popup_handler(
             return NewWindowResponse::Deny;
         }
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        let (w, h) = features.size.map(|s| (s.width as i32, s.height as i32)).unwrap_or((800, 600));
+        let asked = features.size.map(|s| (s.width as i32, s.height as i32));
+        let (w, h) = asked.unwrap_or(POPUP_SIZE);
         window.set_default_size(w.max(200), h.max(150));
         window.set_title("Morph");
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1134,7 +1138,14 @@ pub(crate) fn popup_handler(
         let (s, t) = (show.clone(), to_tab.clone());
         let first_url = url.clone();
         engine.connect_ready_to_show(move |engine| {
-            if !popup_look(engine).is_some_and(|look| look.opens_as_tab()) {
+            // WebKit reports the window's own size when the page asked for
+            // none: the size this window was given, not a request.
+            let look = popup_look(engine)
+                .map(|l| if asked.is_none() && (l.width, l.height) == POPUP_SIZE { crate::PopupLook { width: 0, height: 0, ..l } } else { l });
+            if std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1") {
+                println!("morph-event popup look {look:?}");
+            }
+            if !look.is_some_and(|look| look.opens_as_tab()) {
                 return s();
             }
             if let Some(address) = crate::tab_address(&first_url) {

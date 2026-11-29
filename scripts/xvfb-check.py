@@ -1543,7 +1543,11 @@ def script_copy(r, binary, display, base):
         popups = lambda: [n for _, n, _ in m2.events()[before:] if n == "PopupOpened"]  # noqa: E731
         m2.click(win, 150, 76 + 138)
         r.check("script copy", 'window.open(url, "_blank") opens a tab', wait_for(lambda: opened("blank"), 6), str(m2.lines(r"OpenLink|Popup")[-4:]))
+        # Back to the copy page: close the tab that opened.
+        time.sleep(1.0)
         m2.activate(win)
+        m2.key("ctrl+w", delay=1.0)
+        wait_for(lambda: st() is not None and (m2.window("W\\{") is not None), 4)
         m2.click(win, 150, 76 + 188)
         r.check(
             "script copy",
