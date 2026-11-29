@@ -1601,16 +1601,17 @@ def address_context_menu(r, binary, display):
 
         m2.key("ctrl+l", delay=0.8)
         m2.type("hello menu")
-        m2.key("Escape", delay=0.3)
+        # (Escape would put the page's address back.)
         m2.key("End", delay=0.5)
+        typed = (omnibox() or ("hello menu",))[0]
         r.check(g, "a right click on the address bar opens its menu", choose(0), str(m2.lines(r"^morph-event (address|omnibox)")[-3:]))
-        r.check(g, "Select all selects the whole address", wait_for(lambda: m2.lines(r"^morph-event address select all") and (omnibox() or ("", 0, 0))[1:] == (0, len("hello menu")), 4), str(omnibox()))
+        r.check(g, "Select all selects the whole address", wait_for(lambda: "menu" in typed and m2.lines(r"^morph-event address select all") and (omnibox() or ("", 0, 0)) == (typed, 0, len(typed)), 4), f"{omnibox()} vs {typed!r}")
         choose(1)
         r.check(g, "Copy copies it", wait_for(lambda: m2.lines(r"^morph-event address copy"), 4), str(m2.lines(r"^morph-event address")[-3:]))
         m2.key("ctrl+a", delay=0.3)
         m2.key("BackSpace", delay=0.5)
         choose(2)
-        r.check(g, "Paste puts it back", wait_for(lambda: (omnibox() or ("",))[0] == "hello menu", 4), str(omnibox()))
+        r.check(g, "Paste puts it back", wait_for(lambda: (omnibox() or ("",))[0] == typed, 4), f"{omnibox()} vs {typed!r}")
         alive = m2.proc.poll() is None
         r.check(g, "Morph keeps running", alive, f"exit {m2.proc.poll()}")
         if alive:

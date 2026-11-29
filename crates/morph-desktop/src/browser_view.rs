@@ -2602,8 +2602,10 @@ impl Render for BrowserView {
             return div().into_any_element();
         }
         // Keep the model in step when GPUI moved focus away (a click on the
-        // shell's own chrome outside the address bar).
-        if self.browser.address_focused() && self.mirrored_focus && !self.address_focus.is_focused(window) {
+        // shell's own chrome outside the address bar). The address bar's own
+        // menu has the keys while the bar keeps its text and selection.
+        let address_menu_open = self.shell_menu.as_ref().is_some_and(|m| m.id == "address-context-menu");
+        if self.browser.address_focused() && self.mirrored_focus && !address_menu_open && !self.address_focus.is_focused(window) {
             self.browser.blur_address();
             self.mirrored_focus = false;
         } else if self.browser.address_focused() && !self.mirrored_focus {
