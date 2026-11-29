@@ -1007,6 +1007,8 @@ mod tests {
             keys: Default::default(),
             auto_first_rotation: false,
             records: Default::default(),
+            // Not a lease voter (weirdnet-sync 0.8 leases).
+            voter: None,
         };
         let mut work = live.snapshot();
         // While the copy pulls, the live state revokes `other` and writes locally.
