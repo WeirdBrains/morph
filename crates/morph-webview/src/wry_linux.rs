@@ -1140,12 +1140,18 @@ pub(crate) fn popup_handler(
         });
         let (s, t) = (show.clone(), to_tab.clone());
         let first_url = url.clone();
+        let own = window.clone();
         engine.connect_ready_to_show(move |engine| {
-            // With no size asked, WebKit reports this window's own size or
-            // its opener's: neither is a request.
+            // With no size asked, WebKit reports this window's own size (the
+            // default, or what the screen left of it) or its opener's: none
+            // of them is a request.
             let look = popup_look(engine).map(|l| {
                 let size = (l.width, l.height);
-                if asked.is_none() && (size == POPUP_SIZE || Some(size) == opener_size) { crate::PopupLook { width: 0, height: 0, ..l } } else { l }
+                // WebCore also fits the window into the screen's work area.
+                let screen = gtk::gdk::Display::default().and_then(|d| d.monitor(0)).map(|m| m.workarea()).map(|r| (r.width(), r.height()));
+                let fit = |(w, h): (i32, i32)| screen.map_or((w, h), |(sw, sh)| (w.min(sw), h.min(sh)));
+                let unasked = [Some(POPUP_SIZE), Some(own.size()), opener_size].into_iter().flatten().any(|c| size == c || size == fit(c));
+                if asked.is_none() && unasked { crate::PopupLook { width: 0, height: 0, ..l } } else { l }
             });
             if std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1") {
                 println!("morph-event popup look {look:?} opener {opener_size:?}");
