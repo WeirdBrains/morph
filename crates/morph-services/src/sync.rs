@@ -367,6 +367,8 @@ fn build_state(lib: &Library) -> Option<(Arc<Mutex<SyncState>>, Keypair)> {
     let our_cert = roster.get(&our).cloned()?;
     Some((
         Arc::new(Mutex::new(SyncState {
+            // Not a lease voter (weirdnet-sync 0.8 leases).
+            voter: None,
             seed: Some(seed),
             user_id,
             user_key: user.public(),
@@ -404,6 +406,8 @@ fn offline_state(lib: &Library) -> Option<(SyncState, Keypair)> {
     let roster = core::load_roster(lib).ok()?;
     let our_cert = roster.get(&our).cloned()?;
     let mut st = SyncState {
+        // Not a lease voter (weirdnet-sync 0.8 leases).
+        voter: None,
         seed: Some(seed),
         user_id,
         user_key: user.public(),
