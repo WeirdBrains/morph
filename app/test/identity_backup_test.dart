@@ -319,16 +319,26 @@ void main() {
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
       });
+      // _save() writes the file, then setState(_status). A fixed 50ms
+      // after the file appears is not enough under CI load.
+      final status = find.byKey(const Key('backup-status'));
+      for (var i = 0; i < 50 && status.evaluate().isEmpty; i++) {
+        await tester.pump();
+        if (status.evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+      }
       await tester.pumpAndSettle();
       expect(suggested, 'morph-my-default-identity-backup.age');
       final saved = await tester.runAsync(
         () => File('${dir.path}/$suggested').readAsString(),
       );
       expect(saved, startsWith(FakeMorphApi.fakeBackupTag));
+      expect(status, findsOneWidget);
       expect(
-        tester.widget<Text>(find.byKey(const Key('backup-status'))).data,
+        tester.widget<Text>(status).data,
         'Saved morph-my-default-identity-backup.age.',
       );
 

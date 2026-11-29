@@ -8,6 +8,13 @@ Repo: https://github.com/WeirdBrains/morph. A [Weird Brains](https://weirdbrains
 
 ## 2026-11-29
 
+### Identity backup save test waits for the status line
+
+- **What changed:** the Flutter test "saves the sealed backup where the dialog says" (`app/test/identity_backup_test.dart`) failed in [CI on the v0.3.0-preview.5 commit](https://github.com/WeirdBrains/morph/actions/runs/46271117574): 152 tests passed, that one threw `Bad state: No element` at `tester.widget<Text>(find.byKey(Key('backup-status')))`. The dialog already writes the file, then `setState`s the status line (`MorphIdentityBackupDialog._save` in `app/lib/src/widgets/identity_backup.dart`). The test waited for the file and only 50ms more, then pumped; under CI load the status widget was not in the tree yet. It now pumps until `backup-status` is present (up to 1s), then `findsOneWidget` before reading the text. Branch `fix/identity-backup-status-test`, merged into main with `--no-ff`. Commit [`a84ad09`](https://github.com/WeirdBrains/morph/commit/a84ad09).
+- **Checks:** `dart format` (no change), `flutter analyze`, `flutter test` in `app/` (153 passed). `cargo fmt --all --check`, `cargo build --locked`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` (all green). Not tested: a rerun of the failed CI job on the old commit.
+- **Left:** tag `v0.3.0-preview.5` already points at [`046ded6`](https://github.com/WeirdBrains/morph/commit/046ded6) (`release: v0.3.0-preview.5`). The GitHub release, TAUR and the site were not cut: including this fix in preview.5 would mean moving that tag; leaving the tag where it is ships the unfixed test; `scripts/weirdnet_release.py --pre preview` would cut `0.3.0-preview.6`. Waiting on m3talsmith's call.
+- **Next:** m3talsmith's call on the tag; then CI, the GitHub release, TAUR and the site.
+
 ### Current Weirdnet crates; issues #1 to #4
 
 - **What changed:** branch `weirdnet-pins-2026-11-28`, merged into main with `--no-ff`. No release: preview.4 waits on m3talsmith's review.
