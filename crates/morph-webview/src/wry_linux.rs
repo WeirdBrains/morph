@@ -150,6 +150,40 @@ pub(crate) struct Popup {
 
 pub(crate) type Popups = Rc<RefCell<HashMap<ViewId, Vec<Popup>>>>;
 
+/// Where a window a page opened is: waiting for its features, shown as a
+/// window, or handed to the shell as a tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PopupState {
+    Pending,
+    Shown,
+    Tab,
+}
+
+/// How long a blank window opened with no features waits for the page to
+/// send it somewhere (then it becomes a tab) before it shows as a window.
+const BLANK_POPUP_WAIT: Duration = Duration::from_millis(1500);
+
+/// The longest a window a page opened stays hidden waiting for WebKit's
+/// `ready-to-show`.
+const POPUP_SHOW_WAIT: Duration = Duration::from_secs(3);
+
+/// A popup window's size when its page asked for none.
+const POPUP_SIZE: (i32, i32) = (800, 600);
+
+/// The features WebKit read from the page's `window.open` call.
+fn popup_look(engine: &webkit2gtk::WebView) -> Option<crate::PopupLook> {
+    use webkit2gtk::{WebViewExt, WindowPropertiesExt};
+    let p = engine.window_properties()?;
+    let geometry = p.geometry();
+    Some(crate::PopupLook {
+        toolbar: p.is_toolbar_visible(),
+        menubar: p.is_menubar_visible(),
+        locationbar: p.is_locationbar_visible(),
+        width: geometry.width(),
+        height: geometry.height(),
+    })
+}
+
 /// The wry backend for one shell window.
 pub struct WryBackend {
     parent: XlibParent,
@@ -592,36 +626,49 @@ pub(crate) fn watch_links(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queu
     });
 }
 
-/// WebKit's own link menu (pages in windows of their own, X11): its "Open
-/// Link in New Window" made a bare popup window, so it becomes Morph's
-/// "Open Link in New Tab" and "Open Link in New Window".
+/// WebKit's own link and image menu (pages in windows of their own, X11):
+/// its "Open Link in New Window" and "Open Image in New Window" made bare
+/// popup windows, so they become Morph's "Open Link in New Tab" and "Open
+/// Link in New Window", and "Open Image in New Tab" (issue #4; WebKit's
+/// Copy, "Save Image As" and "Copy Image Address" stay).
 pub(crate) fn link_menu_entries(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue) {
-    use webkit2gtk::{ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt};
-    let q = queue.clone();
-    engine.connect_context_menu(move |_, menu, _, hit| {
-        if !hit.context_is_link() {
-            return false;
-        }
-        let Some(url) = hit.link_uri().map(|u| u.to_string()) else {
-            return false;
-        };
+    use webkit2gtk::{ContextMenu, ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt};
+    // Replace WebKit's `stock` entry (or insert at `fallback`) with entries
+    // that open `url` the Morph way.
+    fn replace(
+        menu: &ContextMenu,
+        stock: ContextMenuAction,
+        fallback: usize,
+        entries: &[(&str, &str, crate::LinkTarget)],
+        url: &str,
+        id: ViewId,
+        q: &Queue,
+    ) {
         let items = menu.items();
-        let at = items.iter().position(|i| i.stock_action() == ContextMenuAction::OpenLinkInNewWindow);
+        let at = items.iter().position(|i| i.stock_action() == stock);
         if let Some(old) = at.and_then(|i| items.get(i)) {
             menu.remove(old);
         }
-        let at = at.unwrap_or(1) as i32;
-        for (n, (name, label, target)) in [
-            ("morph-open-tab", "Open Link in New _Tab", crate::LinkTarget::NewTab),
-            ("morph-open-window", "Open Link in New _Window", crate::LinkTarget::NewWindow),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let at = at.unwrap_or(fallback) as i32;
+        for (n, &(name, label, target)) in entries.iter().enumerate() {
             let action = webkit2gtk::gio::SimpleAction::new(name, None);
-            let (q, url) = (q.clone(), url.clone());
+            let (q, url) = (q.clone(), url.to_string());
             action.connect_activate(move |_, _| q.borrow_mut().push((id, Event::OpenLink { url: url.clone(), target })));
             menu.insert(&ContextMenuItem::from_gaction(&action, label, None), at + n as i32);
+        }
+    }
+    let q = queue.clone();
+    engine.connect_context_menu(move |_, menu, _, hit| {
+        if let Some(url) = hit.context_is_image().then(|| hit.image_uri()).flatten() {
+            let tab = [("morph-open-image-tab", "Open _Image in New Tab", crate::LinkTarget::NewTab)];
+            replace(menu, ContextMenuAction::OpenImageInNewWindow, 0, &tab, &url, id, &q);
+        }
+        if let Some(url) = hit.context_is_link().then(|| hit.link_uri()).flatten() {
+            let entries = [
+                ("morph-open-tab", "Open Link in New _Tab", crate::LinkTarget::NewTab),
+                ("morph-open-window", "Open Link in New _Window", crate::LinkTarget::NewWindow),
+            ];
+            replace(menu, ContextMenuAction::OpenLinkInNewWindow, 1, &entries, &url, id, &q);
         }
         false
     });
@@ -647,7 +694,8 @@ pub(crate) fn restore_session(engine: &webkit2gtk::WebView, bytes: &[u8]) -> boo
 
 /// Hooks every WebKitGTK backend adds to a page: its icon (from
 /// [`crate::icons::ICON_SCRIPT`], over a message handler of its own so a
-/// page can only report its own icon) and file chooser requests, which the
+/// page can only report its own icon), its scripts' clipboard writes
+/// ([`crate::clipboard::WRITE_SCRIPT`]) and file chooser requests, which the
 /// shell answers with the system's dialog (the desktop portal).
 pub(crate) fn watch_more(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue, chooser: &Chooser) {
     if let Some(manager) = engine.user_content_manager() {
@@ -661,6 +709,16 @@ pub(crate) fn watch_more(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue
             }
         });
         manager.register_script_message_handler("morphIcon");
+        let q = queue.clone();
+        manager.connect_script_message_received(Some("morphClip"), move |_, message| {
+            let Some(text) = message.js_value().map(|v| v.to_str().to_string()) else {
+                return;
+            };
+            if let Some(clip) = crate::clipboard::accept_write(text) {
+                q.borrow_mut().push((id, Event::ClipboardWrite(clip)));
+            }
+        });
+        manager.register_script_message_handler("morphClip");
     }
     let (q, c) = (queue.clone(), chooser.clone());
     engine.connect_run_file_chooser(move |_, request| {
@@ -980,7 +1038,11 @@ pub(crate) fn popup_handler(
             return NewWindowResponse::Deny;
         }
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        let (w, h) = features.size.map(|s| (s.width as i32, s.height as i32)).unwrap_or((800, 600));
+        let asked = features.size.map(|s| (s.width as i32, s.height as i32));
+        // WebKit gives a window opened with no size its opener's window
+        // size (WebCore's createWindow), so that size is not a request.
+        let opener_size = features.opener.webview.toplevel().and_then(|w| w.downcast::<gtk::Window>().ok()).map(|w| w.size());
+        let (w, h) = asked.unwrap_or(POPUP_SIZE);
         window.set_default_size(w.max(200), h.max(150));
         window.set_title("Morph");
         let vbox = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -1001,6 +1063,9 @@ pub(crate) fn popup_handler(
         };
         let engine = view.webview();
         attach_bridge(&engine, &bridge, &view_bridge, false);
+        // Shown once WebKit has the page's window features (`ready-to-show`):
+        // a window opened with none becomes a tab (issue #2).
+        let state: Rc<Cell<PopupState>> = Rc::new(Cell::new(PopupState::Pending));
         let title_window = window.clone();
         let q = queue.clone();
         engine.connect_title_notify(move |v| {
@@ -1038,14 +1103,95 @@ pub(crate) fn popup_handler(
         let q = queue.clone();
         let list = popups.clone();
         let key = window.clone();
+        let st = state.clone();
         window.connect_destroy(move |_| {
             if let Some(popups) = list.borrow_mut().get_mut(&tab) {
                 popups.retain(|p| p.window != key);
             }
-            q.borrow_mut().push((tab, Event::PopupClosed));
+            if st.get() == PopupState::Shown {
+                q.borrow_mut().push((tab, Event::PopupClosed));
+            }
         });
-        window.show_all();
-        queue.borrow_mut().push((tab, Event::PopupOpened { url }));
+        let show: Rc<dyn Fn()> = Rc::new({
+            let (window, state, queue, url) = (window.clone(), state.clone(), queue.clone(), url.clone());
+            move || {
+                if state.get() == PopupState::Pending {
+                    state.set(PopupState::Shown);
+                    window.show_all();
+                    queue.borrow_mut().push((tab, Event::PopupOpened { url: url.clone() }));
+                }
+            }
+        });
+        let to_tab: Rc<dyn Fn(String)> = Rc::new({
+            let (window, state, queue) = (window.clone(), state.clone(), queue.clone());
+            move |address| {
+                if state.get() != PopupState::Pending {
+                    return;
+                }
+                state.set(PopupState::Tab);
+                queue.borrow_mut().push((tab, Event::OpenLink { url: address, target: crate::LinkTarget::NewTab }));
+                // Not inside the engine's own signal.
+                let window = window.clone();
+                gtk::glib::idle_add_local_once(move || {
+                    // SAFETY: GTK owns the window; it was never shown.
+                    unsafe { window.destroy() };
+                });
+            }
+        });
+        let (s, t) = (show.clone(), to_tab.clone());
+        let first_url = url.clone();
+        let own = window.clone();
+        engine.connect_ready_to_show(move |engine| {
+            // With no size asked, WebKit reports this window's own size (the
+            // default, or what the screen left of it) or its opener's: none
+            // of them is a request.
+            let look = popup_look(engine).map(|l| {
+                let size = (l.width, l.height);
+                // WebCore also fits the window into the screen's work area.
+                let screen = gtk::gdk::Display::default().and_then(|d| d.monitor(0)).map(|m| m.workarea()).map(|r| (r.width(), r.height()));
+                let fit = |(w, h): (i32, i32)| screen.map_or((w, h), |(sw, sh)| (w.min(sw), h.min(sh)));
+                let unasked = [Some(POPUP_SIZE), Some(own.size()), opener_size].into_iter().flatten().any(|c| size == c || size == fit(c));
+                if asked.is_none() && unasked { crate::PopupLook { width: 0, height: 0, ..l } } else { l }
+            });
+            if std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1") {
+                println!("morph-event popup look {look:?} opener {opener_size:?}");
+            }
+            if !look.is_some_and(|look| look.opens_as_tab()) {
+                return s();
+            }
+            if let Some(address) = crate::tab_address(&first_url) {
+                engine.stop_loading();
+                return t(address.to_string());
+            }
+            // A blank window the page navigates next (`w = window.open();
+            // w.location = …`): the tab takes that address. One that only
+            // gets written into stays a window.
+            let (s, t) = (s.clone(), t.clone());
+            engine.connect_decide_policy(move |_, decision, kind| {
+                use webkit2gtk::{NavigationPolicyDecision, NavigationPolicyDecisionExt, PolicyDecisionExt, PolicyDecisionType, URIRequestExt};
+                if kind != PolicyDecisionType::NavigationAction {
+                    return false;
+                }
+                let address = decision
+                    .dynamic_cast_ref::<NavigationPolicyDecision>()
+                    .and_then(|d| d.navigation_action())
+                    .and_then(|a| a.request())
+                    .and_then(|r| r.uri())
+                    .map(|u| u.to_string());
+                match address.as_deref().and_then(crate::tab_address) {
+                    Some(address) => {
+                        t(address.to_string());
+                        decision.ignore();
+                        true
+                    }
+                    None => false,
+                }
+            });
+            let s = s.clone();
+            gtk::glib::timeout_add_local_once(BLANK_POPUP_WAIT, move || s());
+        });
+        // Should WebKit never say it is ready, the window shows anyway.
+        gtk::glib::timeout_add_local_once(POPUP_SHOW_WAIT, move || show());
         popups.borrow_mut().entry(tab).or_default().push(Popup { window, _view: view });
         NewWindowResponse::Create { webview: engine }
     }
@@ -1076,6 +1222,7 @@ impl Backend for WryBackend {
             .with_initialization_script(UNDO_REDO_SCRIPT)
             .with_initialization_script(CONTROL_SCHEME_SCRIPT)
             .with_initialization_script(crate::icons::ICON_SCRIPT)
+            .with_initialization_script(crate::clipboard::WRITE_SCRIPT)
             .with_visible(spec.visible && !spec.background)
             .with_new_window_req_handler(popup_handler(id, self.queue.clone(), self.popups.clone(), self.bridge.clone(), view_bridge.clone()));
         let view = with_bridge(builder, &self.bridge).build_as_child(&self.parent).map_err(backend_err)?;

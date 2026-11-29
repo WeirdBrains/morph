@@ -10338,11 +10338,12 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "weirdnet-agent"
-version = "0.5.3"
+version = "0.5.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ecd54ba9897b466b864a43b51fdbbbfd4e8281a3763f1ac3a81e22f291b8949f"
+checksum = "f4570b4a0c4e44f89f8dbee73786a762899fe00870aa24b825f0a87701db3a3f"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "cbor4ii",
  "futures",
  "serde",
@@ -10400,11 +10401,12 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-mcp"
-version = "0.5.3"
+version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42fceae889f2a2691ce501bee499d9a931665d7ed1ff4727076cb67e6f785c9a"
+checksum = "54d31ef31c3cefcb09ed4a7bc00b39eccdd96d4208d77d20a0533fb94687f322"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "reqwest",
  "serde_json",
  "tokio",
@@ -10413,9 +10415,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-model"
-version = "0.5.3"
+version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4750fdc0b5125596bfab08f0460c2cbab50b0a28e6f62a7d391e3365e89b9002"
+checksum = "e8518259d183738046846f68639de249e7e3e6112950bafa189b0ae83143d2f7"
 dependencies = [
  "async-trait",
  "dirs 6.0.0",
@@ -10434,9 +10436,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-net"
-version = "0.8.2"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75a48adc55905fdd8343424eaf56fcf74ddbd0933e447c940a7a982d4af4586f"
+checksum = "8f35282781ea979ba5588ddd283566198b08beb9a124cde84aebdb549efcbf05"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -10478,9 +10480,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-storage"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "95b68e48ded63f832b6c685719b164e02929c79f962455717369f7b7fc12a398"
+checksum = "423a1a2580d9d2429c4b0eba4993f6303de7517da254721028d4676091afbd93"
 dependencies = [
  "hex",
  "rusqlite",
@@ -10490,9 +10492,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-sync"
-version = "0.7.1"
+version = "0.8.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef64f9f02036cb50ad2984a5df77e556b5abce9448863b4b4ff77d833beac9a4"
+checksum = "b6919d89ebe595683d01cb92b8e401ab402768aa08cbed4393bc33c27fd2bd55"
 dependencies = [
  "blake3",
  "cbor4ii",

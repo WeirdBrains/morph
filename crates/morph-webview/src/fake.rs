@@ -30,6 +30,8 @@ pub enum Call {
     Evaluate(String),
     /// A script run with [`WebView::evaluate_isolated`].
     EvaluateIsolated(String),
+    /// [`WebView::download`].
+    Download(String),
     Dropped,
 }
 
@@ -371,6 +373,10 @@ impl WebView for FakeView {
     }
     fn option_menu(&self, choice: MenuChoice) {
         self.backend.record(self.id, Call::OptionMenu(choice));
+    }
+    fn download(&self, url: &str) -> bool {
+        self.backend.record(self.id, Call::Download(url.into()));
+        true
     }
     fn choose_files(&self, paths: Option<Vec<std::path::PathBuf>>) {
         self.backend.record(self.id, Call::ChooseFiles(paths));

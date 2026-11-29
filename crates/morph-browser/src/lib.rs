@@ -420,6 +420,12 @@ pub struct Browser {
     /// A right click on a link in a page the shell draws: the link and
     /// where (page coordinates), until the shell takes it for its menu.
     link_menu: Option<(String, f64, f64)>,
+    /// A right click on selected text or an image there, until the shell
+    /// takes it for its page menu.
+    page_menu: Option<morph_webview::PageMenu>,
+    /// What the active page's scripts last put on the clipboard
+    /// ([`Event::ClipboardWrite`]), until the shell takes it.
+    clipboard_write: std::cell::RefCell<Option<String>>,
     /// Refused resumes' token searches and re-triggers.
     auth: download_auth::AuthWork,
     /// Added to tab ids in the event log, so each window's tabs read apart
@@ -468,6 +474,8 @@ impl Browser {
             app_pages: HashMap::new(),
             new_windows: Vec::new(),
             link_menu: None,
+            page_menu: None,
+            clipboard_write: Default::default(),
             auth: download_auth::AuthWork::default(),
             log_base: 0,
             closed: false,
@@ -1261,6 +1269,20 @@ impl Browser {
         self.link_menu.take()
     }
 
+    /// What a right click on selected text or an image in the active page
+    /// hit (pages the shell draws), for the shell's page menu.
+    pub fn take_page_menu(&mut self) -> Option<morph_webview::PageMenu> {
+        self.page_menu.take()
+    }
+
+    /// The page menu's "Download image": the active page downloads `url`
+    /// with its own session; it shows up like any download. `false` when
+    /// the page can't.
+    pub fn download_from_page(&self, url: &str) -> bool {
+        let page = self.active_page();
+        self.shown && page.cover.is_none() && page.view.download(url)
+    }
+
     /// The link menu's choice: open `url` in a new tab here.
     pub fn open_link_in_tab(&mut self, url: &str) {
         self.new_tab(url);
@@ -1544,9 +1566,10 @@ impl Browser {
         }
     }
 
-    /// The text a page copied ([`Input::Copy`]), once, for the clipboard.
+    /// The text a page copied ([`Input::Copy`]) or its scripts put on the
+    /// clipboard ([`Event::ClipboardWrite`]), once, for the clipboard.
     pub fn take_copied(&self) -> Option<String> {
-        self.pages.values().find_map(|page| page.view.take_copied())
+        self.pages.values().find_map(|page| page.view.take_copied()).or_else(|| self.clipboard_write.borrow_mut().take())
     }
 
     /// The pointer shape the active page wants.
@@ -1852,6 +1875,17 @@ impl Browser {
             Event::LinkMenu { url, x, y } => {
                 if active {
                     self.link_menu = Some((url, x, y));
+                }
+            }
+            Event::PageMenu(menu) => {
+                if active {
+                    self.page_menu = Some(menu);
+                }
+            }
+            Event::ClipboardWrite(clip) => {
+                // A background tab's scripts don't get the clipboard.
+                if active && self.shown {
+                    *self.clipboard_write.borrow_mut() = clip.text;
                 }
             }
             Event::Shortcut(_) | Event::Download(_) | Event::Cookies { .. } => {}

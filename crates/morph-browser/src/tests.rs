@@ -1091,6 +1091,42 @@ fn the_shell_gets_the_link_menu_of_the_active_page_only() {
 }
 
 #[test]
+fn the_shell_gets_the_page_menu_of_the_active_page_and_its_downloads() {
+    use morph_webview::{PageMenu, fake::Call};
+    let (mut b, fake) = browser("https://a.test/");
+    let first = fake.created()[0];
+    b.new_tab("https://b.test/");
+    let image = PageMenu { image: Some("https://b.test/cat.png".into()), x: 5.0, y: 6.0, ..PageMenu::default() };
+    fake.emit(first, Event::PageMenu(image.clone()));
+    b.poll();
+    assert_eq!(b.take_page_menu(), None, "a background tab's menu is dropped");
+    let second = fake.created()[1];
+    fake.emit(second, Event::PageMenu(image.clone()));
+    b.poll();
+    assert_eq!(b.take_page_menu(), Some(image));
+    assert_eq!(b.take_page_menu(), None, "taken once");
+    assert!(b.download_from_page("https://b.test/cat.png"));
+    assert!(fake.calls_for(second).contains(&Call::Download("https://b.test/cat.png".into())), "the active page downloads it");
+    assert!(!fake.calls_for(first).iter().any(|c| matches!(c, Call::Download(_))));
+}
+
+#[test]
+fn a_page_scripts_clipboard_write_reaches_the_shell_from_the_active_tab_only() {
+    let (mut b, fake) = browser("https://a.test/");
+    let first = fake.created()[0];
+    b.new_tab("https://b.test/");
+    let clip = |t: &str| morph_webview::clipboard::Clipboard { text: Some(t.into()), image: None };
+    fake.emit(first, Event::ClipboardWrite(clip("background")));
+    b.poll();
+    assert_eq!(b.take_copied(), None, "a background tab's write is dropped");
+    let second = fake.created()[1];
+    fake.emit(second, Event::ClipboardWrite(clip("copied link")));
+    b.poll();
+    assert_eq!(b.take_copied().as_deref(), Some("copied link"));
+    assert_eq!(b.take_copied(), None, "taken once");
+}
+
+#[test]
 fn a_detached_tab_leaves_with_its_history_and_starts_another_window_from_it() {
     let (mut b, fake) = browser("https://a.test/");
     assert_eq!(b.detach_tab(b.tabs()[0].id), None, "the only tab stays (its window would move)");
