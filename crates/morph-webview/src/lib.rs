@@ -188,6 +188,18 @@ pub fn tab_address(url: &str) -> Option<&str> {
     ["http://", "https://", "file://"].iter().any(|s| lower.starts_with(s)).then_some(url.trim())
 }
 
+/// What a right click hit in a page the shell draws ([`Event::PageMenu`]),
+/// at `x`, `y` (page coordinates): the selection, an image's address and
+/// the link around it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PageMenu {
+    pub selection: bool,
+    pub image: Option<String>,
+    pub link: Option<String>,
+    pub x: f64,
+    pub y: f64,
+}
+
 /// Something a web view reports. Delivered by [`Backend::poll`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -215,6 +227,9 @@ pub enum Event {
         x: f64,
         y: f64,
     },
+    /// A right click on selected text or an image (perhaps inside a link)
+    /// in a page the shell draws: the shell shows its own page menu.
+    PageMenu(PageMenu),
     /// The page opened a popup window (`window.open`); the backend owns it.
     PopupOpened {
         url: String,
@@ -569,6 +584,12 @@ pub trait WebView {
     /// on the clipboard.
     fn take_copied(&self) -> Option<String> {
         None
+    }
+    /// Download `url` with this page's cookies and session (the page
+    /// menu's "Download image"); it reports as [`Event::Download`] like any
+    /// other. `false`: this backend can't.
+    fn download(&self, _url: &str) -> bool {
+        false
     }
     /// The pointer shape the page wants where the pointer last was.
     fn cursor(&self) -> PageCursor {

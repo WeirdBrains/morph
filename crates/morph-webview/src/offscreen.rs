@@ -302,10 +302,21 @@ impl Backend for OffscreenBackend {
         let zoom = Rc::new(Cell::new(0.0));
         let (queue, z) = (self.queue.clone(), zoom.clone());
         engine.connect_context_menu(move |_, _, event, hit| {
-            if let Some(url) = hit.context_is_link().then(|| hit.link_uri()).flatten() {
-                let scale = if z.get() > 0.0 { z.get() } else { 1.0 };
-                let (x, y) = event.coords().unwrap_or((0.0, 0.0));
-                queue.borrow_mut().push((id, Event::LinkMenu { url: url.to_string(), x: x / scale, y: y / scale }));
+            let scale = if z.get() > 0.0 { z.get() } else { 1.0 };
+            let (x, y) = event.coords().unwrap_or((0.0, 0.0));
+            let (x, y) = (x / scale, y / scale);
+            let link = hit.context_is_link().then(|| hit.link_uri()).flatten().map(|u| u.to_string());
+            let image = hit.context_is_image().then(|| hit.image_uri()).flatten().map(|u| u.to_string());
+            let selection = hit.context_is_selection();
+            // Selected text or an image get the page menu (issue #4); a
+            // plain link keeps the link menu.
+            let event = if image.is_some() || selection {
+                Some(Event::PageMenu(crate::PageMenu { selection, image, link, x, y }))
+            } else {
+                link.map(|url| Event::LinkMenu { url, x, y })
+            };
+            if let Some(event) = event {
+                queue.borrow_mut().push((id, event));
             }
             true
         });
@@ -889,6 +900,13 @@ impl WebView for OffscreenView {
     }
     fn take_copied(&self) -> Option<String> {
         self.copied.borrow_mut().take()
+    }
+    fn download(&self, url: &str) -> bool {
+        if crate::tab_address(url).is_none() && !url.starts_with("data:") {
+            return false;
+        }
+        let _ = self.engine().download_uri(url);
+        true
     }
     fn cursor(&self) -> PageCursor {
         self.cursor.get()

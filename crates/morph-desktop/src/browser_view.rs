@@ -350,6 +350,10 @@ enum MenuCommand {
     /// copy its address.
     OpenLink(String, morph_webview::LinkTarget),
     CopyLink(String),
+    /// The page menu (selected text or an image, pages the shell draws):
+    /// copy the selection, open the image in a new tab or download it.
+    CopySelection,
+    DownloadImage(String),
     Reload(TabId),
     Close(TabId),
     CloseOthers(TabId),
@@ -845,6 +849,9 @@ impl BrowserView {
         }
         if let Some((url, x, y)) = self.browser.take_link_menu() {
             self.open_link_menu(url, x, y, window, cx);
+        }
+        if let Some(menu) = self.browser.take_page_menu() {
+            self.open_page_menu(menu, window, cx);
         }
         if let Some(multiple) = self.browser.take_file_request() {
             let answer = crate::dialogs::ask(cx, crate::dialogs::Ask::Open { multiple });
@@ -1390,6 +1397,19 @@ impl BrowserView {
         self.open_shell_menu("link-menu", entries, point(px((area.x + x) as f32), px((area.y + y) as f32)), window, cx);
     }
 
+    /// A right click on selected text or an image in a page the shell
+    /// draws (issue #4; pages in windows of their own show WebKit's menu).
+    fn open_page_menu(&mut self, menu: morph_webview::PageMenu, window: &mut Window, cx: &mut Context<Self>) {
+        let area = self.browser.page_area();
+        let at = point(px((area.x + menu.x) as f32), px((area.y + menu.y) as f32));
+        let entries = page_menu_entries(&menu);
+        if entries.is_empty() {
+            return;
+        }
+        log_event("page menu open");
+        self.open_shell_menu("page-menu", entries, at, window, cx);
+    }
+
     /// Move tab `tab` into a new window (its history goes along where the
     /// engine allows; otherwise its address opens there).
     fn move_to_window(&mut self, tab: TabId, cx: &mut Context<Self>) {
@@ -1429,6 +1449,16 @@ impl BrowserView {
             MenuCommand::OpenLink(url, morph_webview::LinkTarget::NewTab) => self.browser.open_link_in_tab(&url),
             MenuCommand::OpenLink(url, morph_webview::LinkTarget::NewWindow) => cx.emit(ShellRequest::NewWindow(crate::shell::WindowStart::Url(url))),
             MenuCommand::CopyLink(url) => cx.write_to_clipboard(ClipboardItem::new_string(url)),
+            MenuCommand::CopySelection => {
+                // The copied text comes back through `take_copied`.
+                self.browser.page_input(Input::Copy { cut: false });
+                log_event("page copy");
+            }
+            MenuCommand::DownloadImage(url) => {
+                if self.browser.download_from_page(&url) {
+                    log_event("page image download");
+                }
+            }
             MenuCommand::Reload(tab) => self.browser.reload_tab(tab),
             MenuCommand::Close(tab) => self.browser.close_tab(tab),
             MenuCommand::CloseOthers(tab) => self.browser.close_other_tabs(tab),
@@ -3462,6 +3492,32 @@ fn address_menu_entries(has_selection: bool) -> Vec<(Row, MenuCommand)> {
     ]
 }
 
+/// The page menu (issue #4): Copy for selected text; "Open image in new
+/// tab", "Download image" and "Copy image address" for an image; and the
+/// link menu's entries when the image is a link.
+fn page_menu_entries(menu: &morph_webview::PageMenu) -> Vec<(Row, MenuCommand)> {
+    use morph_webview::LinkTarget;
+    let mut rows = Vec::new();
+    if menu.selection {
+        rows.push((Row::new("Copy"), MenuCommand::CopySelection));
+    }
+    if let Some(image) = &menu.image {
+        let first = rows.is_empty();
+        let open = Row::new("Open image in new tab");
+        rows.push((if first { open } else { open.separated() }, MenuCommand::OpenLink(image.clone(), LinkTarget::NewTab)));
+        rows.push((Row::new("Download image"), MenuCommand::DownloadImage(image.clone())));
+        rows.push((Row::new("Copy image address"), MenuCommand::CopyLink(image.clone())));
+    }
+    if let Some(link) = &menu.link {
+        let first = rows.is_empty();
+        let open = Row::new("Open link in new tab");
+        rows.push((if first { open } else { open.separated() }, MenuCommand::OpenLink(link.clone(), LinkTarget::NewTab)));
+        rows.push((Row::new("Open link in new window"), MenuCommand::OpenLink(link.clone(), LinkTarget::NewWindow)));
+        rows.push((Row::new("Copy link address"), MenuCommand::CopyLink(link.clone())));
+    }
+    rows
+}
+
 fn log_events() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1"))
@@ -3526,6 +3582,32 @@ mod tests {
         );
         assert!(!rows(false)[1].1, "Copy needs a selection");
         assert!(rows(false)[2].1, "Paste is always offered");
+    }
+
+    #[test]
+    fn the_page_menu_copies_text_and_opens_or_downloads_images() {
+        use morph_webview::{LinkTarget, PageMenu};
+
+        use super::{MenuCommand, page_menu_entries};
+        let labels = |m: &PageMenu| page_menu_entries(m).into_iter().map(|(r, c)| (r.label.to_string(), c)).collect::<Vec<_>>();
+        let text = PageMenu { selection: true, ..PageMenu::default() };
+        assert_eq!(labels(&text), vec![("Copy".to_string(), MenuCommand::CopySelection)]);
+        let img = "https://a.test/cat.png".to_string();
+        let image = PageMenu { image: Some(img.clone()), ..PageMenu::default() };
+        assert_eq!(
+            labels(&image),
+            vec![
+                ("Open image in new tab".to_string(), MenuCommand::OpenLink(img.clone(), LinkTarget::NewTab)),
+                ("Download image".to_string(), MenuCommand::DownloadImage(img.clone())),
+                ("Copy image address".to_string(), MenuCommand::CopyLink(img.clone())),
+            ]
+        );
+        let linked = PageMenu { selection: true, link: Some("https://a.test/".into()), ..image };
+        let rows = labels(&linked);
+        assert_eq!(rows.len(), 7, "{rows:?}");
+        assert_eq!(rows[0].1, MenuCommand::CopySelection);
+        assert_eq!(rows[4].1, MenuCommand::OpenLink("https://a.test/".into(), LinkTarget::NewTab));
+        assert!(page_menu_entries(&PageMenu::default()).is_empty(), "nothing hit, no menu");
     }
 
     use gpui::{Bounds, point, px, size};

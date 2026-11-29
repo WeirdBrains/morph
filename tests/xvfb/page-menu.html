@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The page menu (issue #4), for scripts/xvfb-check.py on native Wayland,
+     where the shell draws pages and their menus: an image (icon.png drawn
+     large) and a paragraph whose text the page selects. The textarea takes
+     pastes; the state is in a JSON title "P{...}". -->
+<html>
+<head><meta charset="utf-8"><title>loading</title>
+<style>
+  body { margin: 0; font: 18px sans-serif }
+  #i { position: absolute; left: 40px; top: 20px; width: 200px; height: 200px; image-rendering: pixelated }
+  #p { position: absolute; left: 40px; top: 260px; width: 400px; margin: 0 }
+  #t { position: absolute; left: 300px; top: 20px; width: 360px; height: 120px }
+</style>
+</head>
+<body>
+<img id="i" src="icon.png" alt="icon">
+<p id="p">menu copies this</p>
+<textarea id="t"></textarea>
+<script>
+  const t = document.getElementById("t");
+  const report = () => { document.title = "P" + JSON.stringify({ t: t.value }); };
+  t.addEventListener("input", report);
+  window.selectText = () => window.getSelection().selectAllChildren(document.getElementById("p"));
+  selectText();
+  report();
+</script>
+</body>
+</html>

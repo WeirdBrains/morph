@@ -623,36 +623,49 @@ pub(crate) fn watch_links(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queu
     });
 }
 
-/// WebKit's own link menu (pages in windows of their own, X11): its "Open
-/// Link in New Window" made a bare popup window, so it becomes Morph's
-/// "Open Link in New Tab" and "Open Link in New Window".
+/// WebKit's own link and image menu (pages in windows of their own, X11):
+/// its "Open Link in New Window" and "Open Image in New Window" made bare
+/// popup windows, so they become Morph's "Open Link in New Tab" and "Open
+/// Link in New Window", and "Open Image in New Tab" (issue #4; WebKit's
+/// Copy, "Save Image As" and "Copy Image Address" stay).
 pub(crate) fn link_menu_entries(engine: &webkit2gtk::WebView, id: ViewId, queue: &Queue) {
-    use webkit2gtk::{ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt};
-    let q = queue.clone();
-    engine.connect_context_menu(move |_, menu, _, hit| {
-        if !hit.context_is_link() {
-            return false;
-        }
-        let Some(url) = hit.link_uri().map(|u| u.to_string()) else {
-            return false;
-        };
+    use webkit2gtk::{ContextMenu, ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt};
+    // Replace WebKit's `stock` entry (or insert at `fallback`) with entries
+    // that open `url` the Morph way.
+    fn replace(
+        menu: &ContextMenu,
+        stock: ContextMenuAction,
+        fallback: usize,
+        entries: &[(&str, &str, crate::LinkTarget)],
+        url: &str,
+        id: ViewId,
+        q: &Queue,
+    ) {
         let items = menu.items();
-        let at = items.iter().position(|i| i.stock_action() == ContextMenuAction::OpenLinkInNewWindow);
+        let at = items.iter().position(|i| i.stock_action() == stock);
         if let Some(old) = at.and_then(|i| items.get(i)) {
             menu.remove(old);
         }
-        let at = at.unwrap_or(1) as i32;
-        for (n, (name, label, target)) in [
-            ("morph-open-tab", "Open Link in New _Tab", crate::LinkTarget::NewTab),
-            ("morph-open-window", "Open Link in New _Window", crate::LinkTarget::NewWindow),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let at = at.unwrap_or(fallback) as i32;
+        for (n, &(name, label, target)) in entries.iter().enumerate() {
             let action = webkit2gtk::gio::SimpleAction::new(name, None);
-            let (q, url) = (q.clone(), url.clone());
+            let (q, url) = (q.clone(), url.to_string());
             action.connect_activate(move |_, _| q.borrow_mut().push((id, Event::OpenLink { url: url.clone(), target })));
             menu.insert(&ContextMenuItem::from_gaction(&action, label, None), at + n as i32);
+        }
+    }
+    let q = queue.clone();
+    engine.connect_context_menu(move |_, menu, _, hit| {
+        if let Some(url) = hit.context_is_image().then(|| hit.image_uri()).flatten() {
+            let tab = [("morph-open-image-tab", "Open _Image in New Tab", crate::LinkTarget::NewTab)];
+            replace(menu, ContextMenuAction::OpenImageInNewWindow, 0, &tab, &url, id, &q);
+        }
+        if let Some(url) = hit.context_is_link().then(|| hit.link_uri()).flatten() {
+            let entries = [
+                ("morph-open-tab", "Open Link in New _Tab", crate::LinkTarget::NewTab),
+                ("morph-open-window", "Open Link in New _Window", crate::LinkTarget::NewWindow),
+            ];
+            replace(menu, ContextMenuAction::OpenLinkInNewWindow, 1, &entries, &url, id, &q);
         }
         false
     });

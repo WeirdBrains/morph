@@ -420,6 +420,9 @@ pub struct Browser {
     /// A right click on a link in a page the shell draws: the link and
     /// where (page coordinates), until the shell takes it for its menu.
     link_menu: Option<(String, f64, f64)>,
+    /// A right click on selected text or an image there, until the shell
+    /// takes it for its page menu.
+    page_menu: Option<morph_webview::PageMenu>,
     /// What the active page's scripts last put on the clipboard
     /// ([`Event::ClipboardWrite`]), until the shell takes it.
     clipboard_write: std::cell::RefCell<Option<String>>,
@@ -471,6 +474,7 @@ impl Browser {
             app_pages: HashMap::new(),
             new_windows: Vec::new(),
             link_menu: None,
+            page_menu: None,
             clipboard_write: Default::default(),
             auth: download_auth::AuthWork::default(),
             log_base: 0,
@@ -1265,6 +1269,20 @@ impl Browser {
         self.link_menu.take()
     }
 
+    /// What a right click on selected text or an image in the active page
+    /// hit (pages the shell draws), for the shell's page menu.
+    pub fn take_page_menu(&mut self) -> Option<morph_webview::PageMenu> {
+        self.page_menu.take()
+    }
+
+    /// The page menu's "Download image": the active page downloads `url`
+    /// with its own session; it shows up like any download. `false` when
+    /// the page can't.
+    pub fn download_from_page(&self, url: &str) -> bool {
+        let page = self.active_page();
+        self.shown && page.cover.is_none() && page.view.download(url)
+    }
+
     /// The link menu's choice: open `url` in a new tab here.
     pub fn open_link_in_tab(&mut self, url: &str) {
         self.new_tab(url);
@@ -1857,6 +1875,11 @@ impl Browser {
             Event::LinkMenu { url, x, y } => {
                 if active {
                     self.link_menu = Some((url, x, y));
+                }
+            }
+            Event::PageMenu(menu) => {
+                if active {
+                    self.page_menu = Some(menu);
                 }
             }
             Event::ClipboardWrite(clip) => {

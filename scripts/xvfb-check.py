@@ -1623,6 +1623,72 @@ MAIN_MENU = ["New tab", "New window", "Find in page", "Bookmarks", "History", "D
 MENU_SEPARATED = {"Find in page", "Identity", "About Morph", "Quit"}
 
 
+def page_menu(r, binary, display, base):
+    """A right click on selected text or an image in a page the shell draws
+    (native Wayland) shows the page menu: Copy copies the selection, Download
+    image saves the image, Open image in new tab opens it (issue #4)."""
+    g = "page menu"
+    home = Path(tempfile.mkdtemp(prefix="morph-xvfb-pagemenu-"))
+    pick = home / "picked"
+    pick.mkdir()
+    (home / "xdg" / "config").mkdir(parents=True, exist_ok=True)
+    (home / "xdg" / "config" / "user-dirs.dirs").write_text(f'XDG_DOWNLOAD_DIR="{home / "Downloads"}"\n')
+    m2 = Driver(binary, display, str(home), extra_env={"MORPH_TEST_PICK_DIR": str(pick)})
+    try:
+        win = wait_for(lambda: m2.own_window(), 20)
+        r.check(g, "a Morph for the menu page opens", win)
+        if not win:
+            return
+        before = len(m2.events())
+        if not hand_to(r, g, binary, base + "page-menu.html", m2.env):
+            return
+
+        def st():
+            for _, n, a in reversed(m2.events()[before:]):
+                if n == "TitleChanged" and a and '"P{' in a:
+                    return json.loads(json.loads(a)[1:])
+            return None
+
+        r.check(g, "the menu page loads", wait_for(st, 10), "no state")
+        time.sleep(1)
+        win = m2.window("P\\{") or win
+        m2.activate(win)
+
+        def choose(x, y, row):
+            n = len(m2.lines(r"^morph-event page menu open"))
+            m2.click_with(win, x, y, button=3)
+            if not wait_for(lambda: len(m2.lines(r"^morph-event page menu open")) > n, 4):
+                return False
+            time.sleep(0.5)
+            m2.click(win, x + 60, y + 18 + 26 * row)
+            time.sleep(0.8)
+            return True
+
+        # Selected text: Copy, then paste it into the textarea.
+        r.check(g, "a right click on selected text opens the page menu", choose(140, 76 + 270, 0), str(m2.lines(r"^morph-event (page|link)")[-3:]))
+        r.check(g, "Copy copies the selection", wait_for(lambda: m2.lines(r"^morph-event page copy"), 4), str(m2.lines(r"^morph-event page")[-3:]))
+        m2.click(win, 400, 76 + 60)
+        time.sleep(0.5)
+        m2.key("ctrl+v", delay=0.8)
+        got = wait_for(lambda: (st() or {}).get("t") == "menu copies this" and st(), 5) or st() or {}
+        r.check(g, "what Copy copied pastes", got.get("t") == "menu copies this", str(got))
+        # The image: Download image, then Open image in new tab.
+        r.check(g, "a right click on an image opens the page menu", choose(140, 76 + 120, 1), str(m2.lines(r"^morph-event (page|link)")[-3:]))
+        saved = wait_for(lambda: m2.lines("morph-event download saved"), 20)
+        r.check(g, "Download image saves the image", saved and (pick / "icon.png").exists(), f"{saved} {sorted(p.name for p in pick.iterdir())}")
+        n = len(m2.events())
+        choose(140, 76 + 120, 0)
+        r.check(
+            g,
+            "Open image in new tab opens it",
+            wait_for(lambda: any(nm == "UrlChanged" and a and "icon.png" in a for _, nm, a in m2.events()[n:]), 6),
+            str(m2.events()[n:][-4:]),
+        )
+        r.check(g, "Morph keeps running", m2.proc.poll() is None, f"exit {m2.proc.poll()}")
+    finally:
+        m2.stop()
+
+
 def main_menu(r, binary, display):
     """Every entry of the ☰ menu, clicked with the mouse in a fresh Morph,
     does what it says (the menu opened but its entries did nothing in
@@ -3385,6 +3451,9 @@ def run(args):
         page_clipboard(r, args.bin, display, base, args.wayland)
         script_copy(r, args.bin, display, base)
         address_context_menu(r, args.bin, display)
+        if args.wayland:
+            # On X11 pages are windows with WebKit's own menu.
+            page_menu(r, args.bin, display, base)
         main_menu(r, args.bin, display)
         popup_backing(r, args.bin, display, args.screenshots)
         suggestions_check(r, args.bin, display, args.screenshots)
