@@ -856,6 +856,24 @@ fn an_unknown_morph_page_gets_morphs_error_page_listing_the_real_ones() {
     assert_eq!(b.cover(), None);
 }
 
+#[test]
+fn the_page_under_an_error_page_does_not_rename_the_tab() {
+    let (mut b, fake) = browser("example.com");
+    let view = fake.created()[0];
+    fake.emit(view, Event::TitleChanged("Example".into()));
+    b.poll();
+    type_into_address(&mut b, "morph://nope");
+    let title = b.active_title().to_string();
+    assert_eq!(title, "morph://nope is not a Morph page");
+    fake.emit(view, Event::TitleChanged("keys".into()));
+    b.poll();
+    assert_eq!(b.active_title(), title, "the page beneath does not rename the tab");
+    assert_eq!(b.active_url(), "morph://nope");
+    b.back();
+    assert_eq!(b.active_url(), "https://example.com");
+    assert_eq!(b.active_title(), "keys", "Back gives the tab the page's title again");
+}
+
 /// Poll until every app call has finished.
 fn settle(b: &mut Browser) {
     for _ in 0..400 {
@@ -974,6 +992,23 @@ fn a_plugged_in_app_caller_gets_the_request_and_its_error_shows() {
     b.back();
     assert_eq!(b.active_url(), "https://example.com", "Back shows the page under it");
     assert_eq!(b.cover(), None);
+}
+
+#[test]
+fn the_page_under_an_app_call_error_does_not_rename_the_tab() {
+    let (mut b, fake, _, _) = with_caller("example.com", |_| Err(morph_core::app_call::AppCallError::NotFound("alice".into())));
+    let view = fake.created()[0];
+    fake.emit(view, Event::TitleChanged("Example".into()));
+    b.poll();
+    type_into_address(&mut b, "weirdnet-muninn://alice/notes?token=x");
+    settle(&mut b);
+    assert_eq!(b.active_title(), "Couldn't find alice");
+    fake.emit(view, Event::TitleChanged("keys".into()));
+    b.poll();
+    assert_eq!(b.active_title(), "Couldn't find alice", "the page beneath does not rename the tab");
+    b.back();
+    assert_eq!(b.active_url(), "https://example.com");
+    assert_eq!(b.active_title(), "keys", "Back gives the tab the page's title again");
 }
 
 #[test]

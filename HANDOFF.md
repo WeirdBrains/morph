@@ -8,6 +8,13 @@ Repo: https://github.com/WeirdBrains/morph. A [Weird Brains](https://weirdbrains
 
 ## 2026-11-30
 
+### Morph's own error pages keep their title
+
+- **What changed:** branch `fix/error-page-title-from-page-beneath` ([#7](https://github.com/WeirdBrains/morph/pull/7), [`bb2987a`](https://github.com/WeirdBrains/morph/commit/bb2987a)). An unknown `morph://` page and an app-link error now ignore the address, title and load-failure events of the page beneath, as the About page already did; only Morph's own addresses get this. The page beneath (the Xvfb checks' `keys.html`) was renaming the tab, which made the desktop-linux address and app 404 checks flaky in CI. Back gives the tab the page's own title again.
+- **Checks:** `cargo fmt --all --check`, `cargo build --locked`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`; two new morph-browser unit tests (unknown `morph://` page, app-call error); the two Xvfb checks passed locally, and CI on the PR.
+- **Left:** nothing.
+- **Next:** 0.3.0-preview.6.
+
 ### The release tool is the Rust weirdnet-release
 
 - **What changed:** branch `release-tool-rust` ([#8](https://github.com/WeirdBrains/morph/pull/8), [`c29f221`](https://github.com/WeirdBrains/morph/commit/c29f221)). Morph releases with the shared Rust `weirdnet-release` (weirdnet-project-helpers 0.5.1), per AGENTS.md: the crate source is vendored byte-identical in `scripts/weirdnet-release/` and run as `scripts/weirdnet-release/run`, `scripts/weirdnet_release.py` is removed, `release.toml` pins `helpers = "0.5.1"` and names the new tool in its steps, and CI's check job runs `run validate`. Helpers 0.5.1 brings back the `preview` pre-release stage that Morph's vendored Python copy had and 0.5.0 lacked.
