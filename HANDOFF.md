@@ -6,6 +6,15 @@ Morph's agent work has its own handoff doc: [docs/handoff.md](docs/handoff.md). 
 
 Repo: https://github.com/WeirdBrains/morph. A [Weird Brains](https://weirdbrains.com) project.
 
+## 2026-11-30
+
+### Morph's own error pages keep their title
+
+- **What changed:** branch `fix/error-page-title-from-page-beneath` ([#7](https://github.com/WeirdBrains/morph/pull/7), [`bb2987a`](https://github.com/WeirdBrains/morph/commit/bb2987a)). An unknown `morph://` page and an app-link error now ignore the address, title and load-failure events of the page beneath, as the About page already did; only Morph's own addresses get this. The page beneath (the Xvfb checks' `keys.html`) was renaming the tab, which made the desktop-linux address and app 404 checks flaky in CI. Back gives the tab the page's own title again.
+- **Checks:** `cargo fmt --all --check`, `cargo build --locked`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`; two new morph-browser unit tests (unknown `morph://` page, app-call error); the two Xvfb checks passed locally, and CI on the PR.
+- **Left:** nothing.
+- **Next:** 0.3.0-preview.6.
+
 ## 2026-11-29
 
 ### v0.3.0-preview.5 (pre-release)
