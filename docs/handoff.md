@@ -273,8 +273,10 @@ Packaging, the page bridge and the Wayland question (`v0.2.0-alpha.5`).
   packages, `morph --version`); CI builds and installs the deb, checks the rpm
   and builds both flake packages (`nix` job). Not made: a standalone Arch
   recipe, AppImage and Flatpak (not in the plan), aarch64.
-- **Release script:** `scripts/weirdnet_release.py` (helpers 0.3.0, vendored
-  byte-identical) and `release.toml` (platform matrix, `morph-bin` TAUR
+- **Release script:** since 2026-11-30 the Rust `weirdnet-release` (helpers
+  0.5.1, crate source vendored byte-identical in `scripts/weirdnet-release/`,
+  run as `scripts/weirdnet-release/run`); before that `scripts/weirdnet_release.py`
+  (helpers 0.3.0, vendored byte-identical) and `release.toml` (platform matrix, `morph-bin` TAUR
   recipe, `[github]` assets). Since helpers 0.3.0 it cuts the phase
   pre-releases: `--pre alpha` bumps `0.2.0-alpha.N` to `alpha.N+1`, `{pkgver}`
   is the Arch form (`0.2.0alpha8`), `taur-check` expects it, and `github
