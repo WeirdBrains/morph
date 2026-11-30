@@ -1724,10 +1724,14 @@ impl Browser {
             return;
         };
         let mut record = false;
-        // Under the About page the tab shows morph://about, whatever the
-        // page beneath it does.
-        let about = self.pages.get(&tab).is_some_and(|p| p.cover.as_ref().is_some_and(Cover::is_own));
-        if about && matches!(event, Event::UrlChanged(_) | Event::TitleChanged(_) | Event::LoadFailed(_)) {
+        // Under Morph's own pages and its own error pages (an unknown
+        // morph:// page, an app link), the tab keeps that page's address
+        // and title, whatever the page beneath it does.
+        let covered = self
+            .pages
+            .get(&tab)
+            .is_some_and(|p| p.cover.as_ref().is_some_and(|c| c.is_own() || matches!(c, Cover::Failed(e) if is_own_address(&e.url))));
+        if covered && matches!(event, Event::UrlChanged(_) | Event::TitleChanged(_) | Event::LoadFailed(_)) {
             // Kept for Back: the tab shows the page's title again.
             if let (Event::TitleChanged(title), Some(page)) = (&event, self.pages.get_mut(&tab)) {
                 page.shown_title = Some(title.clone());
