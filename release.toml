@@ -1,8 +1,8 @@
-# Morph release config for weirdnet-project-helpers (scripts/weirdnet_release.py).
+# Morph release config for weirdnet-project-helpers (the vendored Rust tool, scripts/weirdnet-release/).
 # Phase builds are pre-releases (v0.2.0-alpha.N, docs/handoff.md):
-#   python3 scripts/weirdnet_release.py --pre alpha "Title" ...   # 0.2.0-alpha.7 -> 0.2.0-alpha.8
-# then the `next` steps below. The Arch pkgver is {pkgver} (0.2.0alpha8).
-helpers = "0.3.0"
+#   scripts/weirdnet-release/run --pre preview "Title" ...   # 0.3.0-preview.5 -> 0.3.0-preview.6
+# then the `next` steps below. The Arch pkgver is {pkgver} (0.3.0preview6).
+helpers = "0.5.1"
 project = "morph"
 branch = "main"                     # v0.3 pre-releases are cut from main; 0.2.x patches use release/0.2.x's own release.toml
 require_message = true
@@ -10,17 +10,17 @@ tag_message = "{tag}: {title}"
 next = [
   "scripts/linux-dist.sh && scripts/linux-packages.sh   # tarball, zip, deb, rpm into dist/",
   "gh run download (CI on the release commit) -n morph-macos-aarch64 -n morph-windows-x86_64 -D dist/",
-  "python3 scripts/weirdnet_release.py github {version}   # pre-release with GitHub-named SHA256SUMS",
-  "python3 scripts/weirdnet_release.py assets {version}",
+  "scripts/weirdnet-release/run github {version} # pre-release with GitHub-named SHA256SUMS",
+  "scripts/weirdnet-release/run assets {version}",
   "packaging/arch/*/PKGBUILD: pkgver={pkgver}, _ver={version}, the tarball's sha256; packaging/nix/release.json; .SRCINFO",
-  "python3 scripts/weirdnet_release.py taur {version} --dry-run, then without --dry-run",
+  "scripts/weirdnet-release/run taur {version} --dry-run, then without --dry-run",
   "Website: bump latestVersion/latestDate in site/lib/site.dart and sizes in site/lib/pages/download.dart; move shipped items in site/lib/content/features.dart and site/lib/pages/roadmap.dart; push, check the Site workflow and https://morph.weirdbrains.com/download (site/README.md)",
   "Ping Morph intern (Morph site) and Weirdnet Lead Developer (net.weirdbrains.com) with the release link",
 ]
 
 # CARGO_TARGET_DIR is not set here: export it to a scratch directory outside
 # the checkout before running the release (the builds are large), e.g.
-#   CARGO_TARGET_DIR=<scratch-dir>/cargo-target/morph python3 scripts/weirdnet_release.py ...
+#   CARGO_TARGET_DIR=<scratch-dir>/cargo-target/morph scripts/weirdnet-release/run ...
 # A machine-specific path can go in an [env] table of an untracked local copy.
 
 [[files]]                       # only the desktop shell carries the release version
@@ -38,7 +38,7 @@ kind = "cargo-lock"
 paths = ["Cargo.lock"]
 packages = ["morph-desktop"]
 
-[github]                        # `weirdnet_release.py github VERSION`
+[github]                        # `scripts/weirdnet-release/run github VERSION`
 files = ["dist/morph-{version}-x86_64-unknown-linux-gnu.tar.gz", "dist/morph-{version}-x86_64-unknown-linux-gnu.zip",
          "dist/morph_{debver}-*_amd64.deb", "dist/morph-standalone_{debver}-*_amd64.deb",
          "dist/morph-{debver}-*.x86_64.rpm", "dist/morph-standalone-{debver}-*.x86_64.rpm",

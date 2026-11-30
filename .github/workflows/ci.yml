@@ -34,6 +34,12 @@ jobs:
       - run: cargo build --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      # release.toml parses and plans the next bump with the vendored release
+      # tool (weirdnet-project-helpers); built under target/ so the cache keeps it.
+      - name: Release config
+        run: scripts/weirdnet-release/run validate
+        env:
+          CARGO_TARGET_DIR: target/weirdnet-release
 
   # The Rust crates on macOS and Windows: each has its own keystore backend
   # (Keychain, Credential Manager) and SQLCipher builds its own OpenSSL there.
