@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+A small follow-up to [0.3.0-preview.5](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.5) from [Weird Brains](https://weirdbrains.com) with one tab-title fix. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
+
+- **Error pages keep their title.** Morph's own error pages (an unknown `morph://` page, an app link that couldn't be reached) no longer take the title of the page beneath them; Back gives the tab that page's title again.
+
 ## [0.3.0-preview.5] - 2026-11-29
 
 A follow-up to [0.3.0-preview.4](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.4) from [Weird Brains](https://weirdbrains.com) with right-click menus, clipboard and new-tab fixes, and current Weirdnet crates. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
