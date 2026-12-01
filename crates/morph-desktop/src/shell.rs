@@ -481,6 +481,8 @@ pub struct Shell {
     /// it, on Wayland too, where nothing but the shell hands a page the
     /// keyboard. A blank tab keeps it in the address bar.
     focus_page_soon: bool,
+    /// Opened while the launch was opening its windows ([`LAUNCH_SETTLE`]).
+    opened_at_launch: bool,
     /// The tabs as last handed to the session (profile, window).
     last_session: Option<(String, Option<morph_core::session::WindowSession>)>,
     /// Where this window's tab numbers start in the event log.
@@ -514,6 +516,12 @@ impl Shell {
                 if window.is_window_active() {
                     // Links from outside open in the window in front.
                     Windows::set_front(cx, window.window_handle());
+                    // The profile in front is the one used last: the next
+                    // launch opens it (not while a launch is still opening
+                    // its windows, each of which comes to the front).
+                    if Windows::launch_settled(cx) && crate::profiles::remember_last_used(&shell.home, &shell.profile) {
+                        log_event(&format!("last profile {}", shell.profile));
+                    }
                     if let Some(settings) = &shell.settings {
                         settings.update(cx, |view, _| view.recheck());
                     }
@@ -560,6 +568,7 @@ impl Shell {
             pending_links: Vec::new(),
             refused_code: false,
             focus_page_soon: true,
+            opened_at_launch: !Windows::launch_settled(cx),
             last_session: None,
             log_base: 1000 * Windows::opened(cx) as u64,
             _subscriptions: subscriptions,
@@ -1365,9 +1374,16 @@ impl Shell {
         }
         // Not before the page has loaded: WebView2 handed the keyboard while
         // its first navigation was still to start never loaded the page.
+        // Nor, in a window the launch opened, while it is behind another:
+        // on X11 the page taking the keyboard brings its window to the
+        // front, so the launch's windows loading their pages would take
+        // the front from the one the launch put there (the profile used
+        // last). Such a page takes the keyboard once its window comes to
+        // the front.
         if self.focus_page_soon {
             match self.main().and_then(|main| main.page_ready(cx)) {
                 Some(false) => {}
+                Some(true) if self.opened_at_launch && !window.is_window_active() => {}
                 Some(true) => {
                     self.focus_page_soon = false;
                     if let Some(main) = self.main() {
@@ -1734,6 +1750,19 @@ struct Windows {
     quitting: bool,
     /// Windows opened so far, for placing new ones a little apart.
     opened: usize,
+    /// When this run started: windows coming to the front while the launch
+    /// opens them do not count as a profile used ([`LAUNCH_SETTLE`]).
+    launched: std::time::Instant,
+}
+
+/// How long after the start windows coming to the front are the launch's
+/// own doing (each window it opens takes the front in turn).
+const LAUNCH_SETTLE: Duration = Duration::from_secs(3);
+
+fn log_event(event: &str) {
+    if std::env::var_os("MORPH_LOG_EVENTS").is_some_and(|v| v == "1") {
+        println!("morph-event {event}");
+    }
 }
 
 struct WindowEntry {
@@ -1754,6 +1783,11 @@ impl Windows {
 
     fn is_front(cx: &App, window: gpui::AnyWindowHandle) -> bool {
         cx.try_global::<Windows>().is_some_and(|w| w.front.is_none_or(|f| f == window.window_id()))
+    }
+
+    /// Whether the launch has finished opening its windows.
+    fn launch_settled(cx: &App) -> bool {
+        cx.try_global::<Windows>().is_some_and(|w| w.launched.elapsed() >= LAUNCH_SETTLE)
     }
 
     fn set_front(cx: &mut App, window: gpui::AnyWindowHandle) {
@@ -2008,33 +2042,41 @@ pub fn run(home: PathBuf, args: Args, listener: Option<crate::single::Listener>)
             listener,
             quitting: false,
             opened: 0,
+            launched: std::time::Instant::now(),
         });
-        // The windows of the last run, the shown profile's first; then a
-        // URL on the command line opens in a new tab of the first. With
-        // none, one window: the URL, else Settings' Open at start (blank by
-        // default).
-        let mut saved: Vec<(String, morph_core::session::WindowSession)> = Vec::new();
+        log_event(&format!("launch profile {profile}"));
+        // The windows of the last run, the other profiles' first and the
+        // profile used last at the end, so it is the one in front; that
+        // profile always gets a window (a locked one opens on its lock
+        // screen and brings its tabs back once unlocked). A URL on the
+        // command line opens in a new tab of the window in front. With no
+        // windows saved, one window of the last profile: the URL, else
+        // Settings' Open at start (blank by default).
+        let mut saved: Vec<(String, Vec<morph_core::session::WindowSession>)> = Vec::new();
         if restores_session() {
-            let mut profiles = vec![profile.clone()];
-            profiles.extend(morph_core::profiles::list(&home).unwrap_or_default().into_iter().map(|p| p.id).filter(|id| *id != profile));
-            for id in profiles {
+            for id in morph_core::profiles::list(&home).unwrap_or_default().into_iter().map(|p| p.id) {
                 let session = morph_core::session::load(&home, &id);
                 if !session.windows.is_empty() && id != profile {
                     crate::library::open_at_launch(&home, &id);
                 }
-                saved.extend(session.windows.into_iter().map(|w| (id.clone(), w)));
+                saved.push((id, session.windows));
             }
         }
-        if saved.is_empty() {
+        let windows = crate::profiles::launch_windows(&profile, saved);
+        if let [(_, None)] = windows.as_slice() {
             let start = args.open.clone().unwrap_or_else(|| morph_core::settings::load(&home).map(|s| s.home_page).unwrap_or_default());
             open_window(cx, profile, WindowStart::Url(start), None);
             return;
         }
-        for (id, window) in saved {
-            open_window(cx, id, WindowStart::Saved(window), None);
+        for (id, window) in windows {
+            let start = match window {
+                Some(saved) => WindowStart::Saved(saved),
+                None => WindowStart::Url(String::new()),
+            };
+            open_window(cx, id, start, None);
         }
-        if let (Some(url), Some(first)) = (args.open.clone(), cx.try_global::<Windows>().and_then(|w| w.list.first().map(|e| e.handle))) {
-            let _ = first.update(cx, |shell, window, _| {
+        if let (Some(url), Some(front)) = (args.open.clone(), cx.try_global::<Windows>().and_then(|w| w.list.last().map(|e| e.handle))) {
+            let _ = front.update(cx, |shell, window, _| {
                 shell.pending_links.push(url);
                 window.activate_window();
             });

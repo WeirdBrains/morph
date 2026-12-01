@@ -1,9 +1,11 @@
 //! Profile management behind the profiles panel, free of GPUI so it is
-//! tested here: list, create, rename, delete and switch.
+//! tested here: list, create, rename, delete and switch, and which profile
+//! a launch opens (the last one used).
 
 use std::path::{Path, PathBuf};
 
 use morph_core::profiles::{self, Profile};
+use morph_core::session::WindowSession;
 
 /// One row of the panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +96,44 @@ impl Profiles {
     }
 }
 
+/// Remember `id` as the profile used last (the catalog's current one), so
+/// the next launch opens it. A window coming to the front or switching
+/// profiles calls this; nothing is written when `id` is current already.
+/// An unknown id (a profile deleted meanwhile) is ignored.
+pub fn remember_last_used(home: &Path, id: &str) -> bool {
+    if profiles::current(home).is_ok_and(|p| p.id == id) {
+        return false;
+    }
+    match profiles::set_current(home, id) {
+        Ok(_) => true,
+        Err(e) => {
+            eprintln!("morph: could not remember profile {id} as the last one used: {e}");
+            false
+        }
+    }
+}
+
+/// The windows a launch opens, in order, from each profile's saved windows
+/// (`saved`, in catalog order): the other profiles' first, then those of
+/// `last_used` (the profile used last), so its window opens last and is the
+/// one in front. `None` is a window with the start page: `last_used` always
+/// gets a window, even when it kept none or its windows cannot be read yet
+/// (a locked profile reads as no windows; its window shows the lock screen
+/// and brings its tabs back once unlocked).
+pub fn launch_windows(last_used: &str, saved: Vec<(String, Vec<WindowSession>)>) -> Vec<(String, Option<WindowSession>)> {
+    let mut others = Vec::new();
+    let mut own = Vec::new();
+    for (id, windows) in saved {
+        let into = if id == last_used { &mut own } else { &mut others };
+        into.extend(windows.into_iter().map(|w| (id.clone(), Some(w))));
+    }
+    if own.is_empty() {
+        own.push((last_used.to_string(), None));
+    }
+    others.extend(own);
+    others
+}
+
 /// Whether the picker shows `id` as locked: opening it would ask for its
 /// password. A profile without an identity, one whose password is off (it
 /// opens from the keystore) and one already open here are not.
@@ -128,6 +168,61 @@ mod tests {
         morph_services::profile_lock::set_require_password(&home, &work, &password, false).unwrap();
         morph_services::profile_lock::lock(&home, &work);
         assert!(!locked(&p, &work), "password off: opens without a prompt");
+    }
+
+    fn w(url: &str) -> WindowSession {
+        WindowSession { tabs: vec![url.to_string()], active: 0 }
+    }
+
+    #[test]
+    fn the_last_profile_used_opens_last_so_it_is_in_front() {
+        let saved = vec![
+            ("default".to_string(), vec![w("https://d.example/")]),
+            ("p1".to_string(), vec![w("https://a.example/"), w("https://b.example/")]),
+            ("p3".to_string(), vec![w("https://x.example/")]),
+        ];
+        let order: Vec<_> = launch_windows("p1", saved).into_iter().map(|(id, w)| (id, w.map(|w| w.tabs[0].clone()))).collect();
+        assert_eq!(
+            order,
+            vec![
+                ("default".to_string(), Some("https://d.example/".to_string())),
+                ("p3".to_string(), Some("https://x.example/".to_string())),
+                ("p1".to_string(), Some("https://a.example/".to_string())),
+                ("p1".to_string(), Some("https://b.example/".to_string())),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_last_profile_used_gets_a_window_even_with_none_saved_or_locked() {
+        // A locked profile's sealed tabs read as no windows: it still opens
+        // (on its lock screen), in front of the other profiles' windows.
+        let saved = vec![("default".to_string(), vec![w("https://d.example/")]), ("p1".to_string(), Vec::new())];
+        let order = launch_windows("p1", saved);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].0, "default");
+        assert_eq!(order[1], ("p1".to_string(), None));
+        // Nothing saved anywhere: one window of the last profile.
+        assert_eq!(launch_windows("p2", vec![("p2".to_string(), Vec::new())]), vec![("p2".to_string(), None)]);
+    }
+
+    #[test]
+    fn the_profile_used_last_is_remembered_and_opened_next() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("h");
+        profiles::load_catalog(&home).unwrap();
+        let mut p = Profiles::new(&home, profiles::DEFAULT_PROFILE_ID);
+        let work = p.create("Work").unwrap();
+        assert!(!remember_last_used(&home, profiles::DEFAULT_PROFILE_ID), "current already: nothing written");
+        assert!(remember_last_used(&home, &work));
+        assert_eq!(profiles::load_catalog(&home).unwrap().current, work, "a launch opens it");
+        assert!(!remember_last_used(&home, "p9"), "an unknown profile is ignored");
+        assert_eq!(profiles::current(&home).unwrap().id, work);
+        // Deleted: the launch falls back to the default profile as before.
+        assert!(remember_last_used(&home, profiles::DEFAULT_PROFILE_ID));
+        assert!(remember_last_used(&home, &work));
+        morph_core::profiles::delete(&home, &work).unwrap();
+        assert_eq!(profiles::load_catalog(&home).unwrap().current, profiles::DEFAULT_PROFILE_ID);
     }
 
     #[test]

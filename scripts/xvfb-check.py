@@ -154,6 +154,10 @@ class Morph:
     def activate(self, win):
         self.xdo("windowactivate", "--sync", win)
 
+    def front(self):
+        """The window with the keyboard (in front)."""
+        return self.xdo("getactivewindow") or None
+
     def title(self, win):
         return self.xdo("getwindowname", win)
 
@@ -249,6 +253,10 @@ class WaylandMorph(Morph):
 
     def node(self, win):
         return next((n for n in self.tree() if str(n["id"]) == str(win)), None)
+
+    def front(self):
+        """The window with the keyboard (in front)."""
+        return next((str(n["id"]) for n in self.tree() if n.get("focused")), None)
 
     def window(self, name):
         rx = re.compile(name)
@@ -3176,6 +3184,75 @@ def profile_lock_check(r, binary, display):
     shutil.rmtree(home, ignore_errors=True)
 
 
+def last_profile_check(r, binary, display, locked=False):
+    """A launch opens the profile used last, in front of the other
+    profiles' windows: the profile switched to or brought to the front
+    last is remembered (profiles.json's current), and the next launch
+    opens its windows last so they are in front. With `locked` (needs the
+    seed-locked-profile example), the profile used last asks for its
+    password: its sealed tabs cannot be read yet, and it still opens, on
+    its lock screen, in front of an unlocked profile's restored window."""
+    g = "last-profile"
+    home = Path(tempfile.mkdtemp(prefix="morph-xvfb-last-"))
+    restore = {"MORPH_NO_RESTORE": "0"}
+    if locked:
+        seed = Path(binary).with_name("examples") / "seed-locked-profile"
+        if not seed.exists():
+            r.check(g, "seed-locked-profile example built", False, str(seed))
+            return
+        env = dict(os.environ, MORPH_HOME=str(home), MORPH_KEYSTORE="off", MORPH_SEED_PASSWORD=LOCK_PASSWORD)
+        out = subprocess.run([str(seed)], env=env, capture_output=True, text=True)
+        if "ready" not in out.stdout:
+            r.check(g, "seed a profile with an identity", False, out.stderr[-500:])
+            return
+        restore["MORPH_KEYSTORE"] = "off"
+    else:
+        (home / "profiles" / "p1").mkdir(parents=True)
+        (home / "profiles" / "default").mkdir(parents=True)
+        catalog = {"current": "p1", "profiles": [{"id": "default", "name": "Default"}, {"id": "p1", "name": "Work"}]}
+        (home / "profiles.json").write_text(json.dumps(catalog))
+        (home / "profiles" / "p1" / "tabs.json").write_text(json.dumps({"version": 1, "windows": [{"tabs": [PAGE.as_uri()], "active": 0}]}))
+    (home / "profiles" / "default").mkdir(parents=True, exist_ok=True)
+    (home / "profiles" / "default" / "tabs.json").write_text(json.dumps({"version": 1, "windows": [{"tabs": [LINKS.as_uri()], "active": 0}]}))
+    current = lambda: json.loads((home / "profiles.json").read_text()).get("current")  # noqa: E731
+    name = "locked" if locked else "unlocked"
+
+    def front_title(m):
+        win = m.front()
+        return m.title(win) if win else ""
+
+    m = Driver(binary, display, str(home), restore, args=[])
+    try:
+        r.check(g, f"{name}: the launch opens the profile used last", wait_for(lambda: m.lines(r"^morph-event launch profile p1$"), 20), str(m.lines("morph-event")[:3]))
+        two = wait_for(lambda: len(m.windows()) == 2, 20)
+        r.check(g, f"{name}: the other profile's window comes back too", two, str([m.title(w) for w in m.windows()]))
+        if locked:
+            r.check(g, "locked: the profile used last opens on its lock screen", wait_for(lambda: m.lines(r"^morph-event profile locked"), 20), str(m.lines("morph-event")[-5:]))
+            time.sleep(2.0)
+            title = front_title(m)
+            r.check(g, "locked: its lock screen is the window in front", not title.startswith("L{"), title)
+            return
+        ok = wait_for(lambda: front_title(m).startswith("M{"), 20)
+        r.check(g, "unlocked: its window is the one in front", ok, f"front {front_title(m)!r}, {[m.title(w) for w in m.windows()]}")
+        time.sleep(3.5)  # the launch's own windows coming to the front do not count
+        r.check(g, "unlocked: the launch leaves the profile used last as it was", current() == "p1", str(current()))
+        other = next((w for w in m.windows() if m.title(w).startswith("L{")), None)
+        if other:
+            m.activate(other)
+        ok = wait_for(lambda: current() == "default", 10)
+        r.check(g, "unlocked: bringing another profile's window to the front remembers it", ok, f"{current()} {m.lines('morph-event last profile')}")
+        m.key("ctrl+q", delay=1.0)
+        wait_for(lambda: m.proc.poll() is not None, 8)
+        m.stop()
+        m = Driver(binary, display, str(home), restore, args=[])
+        r.check(g, "unlocked: the next launch opens that profile", wait_for(lambda: m.lines(r"^morph-event launch profile default$"), 20), str(m.lines("morph-event")[:3]))
+        ok = wait_for(lambda: len(m.windows()) == 2 and front_title(m).startswith("L{"), 20)
+        r.check(g, "unlocked: and its window is in front", ok, f"front {front_title(m)!r}")
+    finally:
+        m.stop()
+        shutil.rmtree(home, ignore_errors=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bin", default=str(Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")) / "release" / "morph"))
@@ -3186,7 +3263,7 @@ def main():
     ap.add_argument("--input-bin", help="morph-wl-input (default: next to --bin)")
     ap.add_argument("--local-relay", help="a local relay to link through (weirdnet-device-link's local-relay example)")
     ap.add_argument("--app-server", help="a Weirdnet app behind the local relay (morph-services' serve-app example)")
-    ap.add_argument("--only", choices=["downloads", "windows", "popups", "omnibox", "relays", "profile-lock", "password-saver", "terminal-link", "script-copy", "address-menu", "page-menu"], help="run just this check")
+    ap.add_argument("--only", choices=["downloads", "windows", "popups", "omnibox", "relays", "profile-lock", "last-profile", "password-saver", "terminal-link", "script-copy", "address-menu", "page-menu"], help="run just this check")
     ap.add_argument("--screenshots", help="save screenshots of checks that take them (X11) here")
     args = ap.parse_args()
     start_dns_stub()
@@ -3278,9 +3355,12 @@ def run(args):
         xvfb, display = start_sway(args.input_bin or str(Path(args.bin).with_name("morph-wl-input")), args.scale)
         wm = xvfb  # sway manages windows (full screen) itself
     else:
-        display = ":" + str(70 + os.getpid() % 200)
-        if display == ":100":  # someone's own virtual display
-            display = ":270"
+        # A display of its own: never one already taken (a running X
+        # server, someone's own virtual display).
+        n = 70 + os.getpid() % 200
+        while n in (99, 100) or Path(f"/tmp/.X11-unix/X{n}").exists() or Path(f"/tmp/.X{n}-lock").exists():
+            n += 1
+        display = f":{n}"
         xvfb = subprocess.Popen(["Xvfb", display, "-screen", "0", "1600x1000x24", "-ac", "-noreset"], stderr=subprocess.DEVNULL)
         time.sleep(1.5)
         if not args.no_wm and shutil.which("openbox"):
@@ -3299,6 +3379,16 @@ def run(args):
         r = Results()
         try:
             profile_lock_check(r, args.bin, display)
+            return finish(r, args)
+        finally:
+            for proc in (wm, xvfb):
+                if proc and proc.poll() is None:
+                    proc.terminate()
+    if args.only == "last-profile":
+        r = Results()
+        try:
+            last_profile_check(r, args.bin, display)
+            last_profile_check(r, args.bin, display, locked=True)
             return finish(r, args)
         finally:
             for proc in (wm, xvfb):
@@ -3480,6 +3570,7 @@ def run(args):
         suggestions_check(r, args.bin, display, args.screenshots)
         relays_layout(r, args.bin, display, args.screenshots)
         windows_check(r, args.bin, display, args.screenshots)
+        last_profile_check(r, args.bin, display)
         last_tab_quits(r, args.bin, display)
         # GPUI draws the frame itself only where the window manager supports
         # _GTK_FRAME_EXTENTS and a compositor runs; xfwm4 has both.
