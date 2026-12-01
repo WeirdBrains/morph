@@ -6,6 +6,15 @@ Morph's agent work has its own handoff doc: [docs/handoff.md](docs/handoff.md). 
 
 Repo: https://github.com/WeirdBrains/morph. A [Weird Brains](https://weirdbrains.com) project.
 
+## 2026-12-01
+
+### Morph opens the profile used last
+
+- **What changed:** branch `feat/last-profile-on-launch` ([`91fd675`](https://github.com/WeirdBrains/morph/commit/91fd675)), asked for by m3talsmith. A launch opens the profile used last (the catalog's `current`) in front of the other profiles' restored windows: its windows open last, and it always gets a window. Before, a profile with a password (sealed tabs read as no windows while locked) was left out at launch whenever another profile had windows to restore, so Morph came up in another profile. A window coming to the front, once the launch has settled (3 s), now remembers its profile too, as a profile switch already did; a deleted profile falls back to Default as before. Pages in windows the launch opened take the keyboard only once their window is in front (on X11 a page taking the keyboard raised its window over the one the launch put in front). The lock screen and unlock flow are unchanged. New helpers `launch_windows` and `remember_last_used` in `crates/morph-desktop/src/profiles.rs`; the launch in `crates/morph-desktop/src/shell.rs` (`run`) uses them and logs `morph-event launch profile` / `last profile`. `scripts/xvfb-check.py` picks an Xvfb display nobody else holds.
+- **Checks:** `cargo fmt --all --check`, `cargo build --locked`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace` (under `xvfb-run` with a clean environment, no display variables). Three new unit tests (launch order, a locked or empty last profile still opens, the remembered profile and the deleted-profile fallback). New Xvfb check `--only last-profile` (unlocked: the last profile's window in front, bringing another profile's window to the front remembers it, the next launch opens it; locked: the lock screen opens in front of an unlocked profile's restored window), also in the full run; the full Xvfb suite passed locally (381 checks), and `--only windows` and `--only profile-lock`. **Not tested:** Wayland (headless sway checks run in CI only), macOS and Windows by hand.
+- **Left:** nothing.
+- **Next:** 0.3.0-preview.6.
+
 ## 2026-11-30
 
 ### Morph's own error pages keep their title
