@@ -26,14 +26,14 @@ const _android = [
   ('morph-$latestVersion-android-debug.apk', 'Debug APK', '128.8 MB'),
 ];
 
-/// Files on the v0.3.0-preview.5 GitHub pre-release (name, what it is, size).
+/// Files on the v0.3.0-preview.6 GitHub pre-release (name, what it is, size).
 const _preview = [
   ('morph-$previewVersion-x86_64-unknown-linux-gnu.tar.gz', 'Linux tarball', '21.0 MB'),
   ('morph-$previewVersion-x86_64-unknown-linux-gnu.zip', 'Linux zip', '21.0 MB'),
-  ('morph_0.3.0.preview.5-1_amd64.deb', 'Debian package, with desktop entry', '15.1 MB'),
-  ('morph-standalone_0.3.0.preview.5-1_amd64.deb', 'Debian package, binary only', '15.0 MB'),
-  ('morph-0.3.0.preview.5-1.x86_64.rpm', 'RPM package, with desktop entry', '20.9 MB'),
-  ('morph-standalone-0.3.0.preview.5-1.x86_64.rpm', 'RPM package, binary only', '20.9 MB'),
+  ('morph_0.3.0.preview.6-1_amd64.deb', 'Debian package, with desktop entry', '15.1 MB'),
+  ('morph-standalone_0.3.0.preview.6-1_amd64.deb', 'Debian package, binary only', '15.0 MB'),
+  ('morph-0.3.0.preview.6-1.x86_64.rpm', 'RPM package, with desktop entry', '20.9 MB'),
+  ('morph-standalone-0.3.0.preview.6-1.x86_64.rpm', 'RPM package, binary only', '20.9 MB'),
   ('morph-$previewVersion-aarch64-apple-darwin.dmg', 'macOS disk image (Apple Silicon)', '16.7 MB'),
   ('morph-$previewVersion-aarch64-apple-darwin.zip', 'macOS zip with Morph.app (Apple Silicon)', '15.5 MB'),
   ('morph-$previewVersion-x86_64-pc-windows-msvc.msi', 'Windows installer', '13.5 MB'),
@@ -128,7 +128,8 @@ class DownloadPage extends StatelessComponent {
                   ' A first look at v0.3, published as a GitHub pre-release. Companions can run on a Ymir GPU pool, '
                   'with an automatic fallback to the model on this device, and Settings > Agents now has a Link to Ymir card '
                   'with the ids to copy. This preview adds right-click menus for selected text, images and the address bar, '
-                  'and the Mac build is for Apple Silicon only. Morph $latestVersion stays the stable, '
+                  'and the Mac build is for Apple Silicon only. Morph now opens the profile you used last, '
+                  'and its own error pages keep their title. Morph $latestVersion stays the stable, '
                   'recommended release; install that unless you want to try the preview. Previews may change, and '
                   'linking devices in v0.3 needs v0.3 on both.',
                 ),
@@ -147,7 +148,7 @@ class DownloadPage extends StatelessComponent {
               p([
                 Component.text('On Arch Linux, the '),
                 code([Component.text('morph-bin')]),
-                Component.text(' package at version 0.3.0preview5-1 is a preview too, on the '),
+                Component.text(' package at version 0.3.0preview6-1 is a preview too, on the '),
                 a([Component.text('Weird Brains')], href: weirdBrainsUrl),
                 Component.text(' '),
                 extLink('TAUR server', taurUrl),

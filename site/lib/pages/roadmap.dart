@@ -77,6 +77,7 @@ class RoadmapPage extends StatelessComponent {
                 Status.inProgress,
               ),
               ('Profile lock: profiles with a Weirdnet identity ask for their password', Status.inProgress),
+              ('Morph opens the profile you used last', Status.inProgress),
               ('Address-bar suggestions from your history and bookmarks', Status.inProgress),
               (
                 'Fixes: menus and panels over the page on Linux/X11, settings rows that wrap inside their card',
