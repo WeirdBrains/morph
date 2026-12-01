@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-A small follow-up to [0.3.0-preview.5](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.5) from [Weird Brains](https://weirdbrains.com) with one tab-title fix. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
+A small follow-up to [0.3.0-preview.5](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.5) from [Weird Brains](https://weirdbrains.com): Morph opens the profile you used last, and error pages keep their title. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
+
+- **Morph opens the profile you used last.** A launch opens the profile you switched to or worked in last, in front of any other profile's windows that come back with it. A profile with a password still asks for it first, on its lock screen, and brings its tabs back once unlocked; before, such a profile could be left out at launch when another profile had windows to restore. If the profile was deleted, Morph opens the Default profile as before.
 
 - **Error pages keep their title.** Morph's own error pages (an unknown `morph://` page, an app link that couldn't be reached) no longer take the title of the page beneath them; Back gives the tab that page's title again.
 
