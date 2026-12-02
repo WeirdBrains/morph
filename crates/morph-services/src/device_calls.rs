@@ -19,6 +19,7 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use weirdnet_agent::pool::{NetDialer, PoolShare, encode_credential, share_dialer};
 use weirdnet_net::profile::WEIRDNET;
 use weirdnet_net::stream::{Incoming, Limits, Stream};
 use weirdnet_net::user::NodeCert;
@@ -84,6 +85,13 @@ pub enum LockState {
     Locked,
     /// The status could not be read (an I/O error).
     Unknown,
+}
+
+/// What [`DeviceCaller::shared_pool`] gives: dial the shared pool's nodes and say who is asking.
+pub struct SharedPool {
+    pub dialer: NetDialer<Vec<u8>, Vec<u8>>,
+    /// Presented with every request ([`weirdnet_agent::pool::PoolOptions::with_cert`]).
+    pub credential: Vec<u8>,
 }
 
 /// Calls to and from the user's linked devices on this device's identity (module docs).
@@ -183,9 +191,31 @@ impl DeviceCaller {
         self.node.peer_id().to_string()
     }
 
+    /// The Weirdnet user id of the identity this device is on (32 hex digits).
+    pub fn user_id(&self) -> String {
+        self.with_state(|st| weirdnet_net::user::user_id(&st.user_key))
+    }
+
     /// This device's cert from the roster.
     pub fn cert(&self) -> NodeCert {
         self.with_state(|st| st.roster.get(&st.our_cert.peer_id).cloned().unwrap_or_else(|| st.our_cert.clone()))
+    }
+
+    /// The way into a pool another Weirdnet identity shared with this one (a [`PoolShare`]): a
+    /// dialer for the share's nodes (their addresses as hints, nobody else is reachable through
+    /// it) and the guest credential this device presents on catalog and infer requests (its
+    /// user's public key and this device's cert, [`encode_credential`]; no secret). The owner's
+    /// nodes admit it by their guest grant, so a refusal is the answer to show, not an error here.
+    /// Refused while the profile is locked, and for an expired or invalid share.
+    pub fn shared_pool(&self, share: &PoolShare) -> Result<SharedPool, DeviceCallError> {
+        self.unlocked()?;
+        if share.is_expired(weirdnet_net::now_ms()) {
+            return Err(DeviceCallError::Failed("this share link has expired; ask the pool's owner for a new one".into()));
+        }
+        let dialer = share_dialer(self.node.clone(), share).map_err(|e| DeviceCallError::Failed(e.to_string()))?;
+        let credential = self
+            .with_state(|st| encode_credential(&st.user_key, &st.roster.get(&st.our_cert.peer_id).cloned().unwrap_or_else(|| st.our_cert.clone())));
+        Ok(SharedPool { dialer, credential })
     }
 
     /// Linked, unrevoked devices, this one included and marked.
