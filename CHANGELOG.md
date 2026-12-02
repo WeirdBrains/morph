@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-02
+
 The first stable Morph 0.3 from [Weird Brains](https://weirdbrains.com), after six previews ([0.3.0-preview.1](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.1) to [0.3.0-preview.6](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.6)): companions in an Agents panel, local, linked-device and Ymir pool inference, profile lock, and a password saver. It is the stable download, replacing [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3). From here each new feature bumps the minor version (0.4.0, 0.5.0) and each fix the patch version (0.3.1); there are no more preview tags.
 
 Not finished as of the previews: Save to Notes and the journal, milestone notifications, the phone's research screens, choosing a Node companion and removing a companion; remote inference has so far been tested in automated runs on one machine, not yet between two real devices, and Ymir pool sharing has not yet been tested over a real network. Extensions and per-site permissions come later.
