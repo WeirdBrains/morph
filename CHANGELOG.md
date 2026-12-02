@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Use a Ymir pool that has an identity of its own.** Settings > Agents > Link to Ymir has an **Open share link** field: paste the `weirdnet-pool://share/…` link a pool's owner gets from `ymirctl pool share <your identity>` and Morph reaches that pool as a guest, with the profile's own identity (models and chat only; **Remove share** forgets it). The card also shows the profile's Identity to give the owner, with a Copy for the command. See [docs/ymir-pool.md](docs/ymir-pool.md).
+
+- **Check connection for a Ymir pool.** With Run on set to Ymir pool, Settings > Agents has a **Check connection** button that asks the pool again and shows checking, connected (nodes and chat models) or why not, without freezing the window.
+
 ## [0.3.0-preview.6] - 2026-12-01
 
 A small follow-up to [0.3.0-preview.5](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.5) from [Weird Brains](https://weirdbrains.com): Morph opens the profile you used last, and error pages keep their title. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).

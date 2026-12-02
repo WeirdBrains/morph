@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use gpui::{Context, Entity, SharedString, Subscription, Window, div, prelude::*, px, rgb};
 use morph_ai::{AgentSettings, AiStore, CpuLimit, FileStore, Grants, ModelChoice, OffloadMode, OffloadSettings, Platform, Roster, SearchProvider};
+use morph_services::ymir_pool::{Check, Connection, Via};
 use weirdnet_agent::remote::catalog::{CatalogModel, ModelState as PoolModelState};
 use weirdnet_agent::remote::pool_model::PoolStatus;
 use weirdnet_agent::{AgentId, AllowRule, CompanionScope, Modalities, SiteLevel, StandingAllow};
@@ -192,7 +193,7 @@ pub fn set_pool_model(dir: &Path, model: Option<String>) -> Result<(), String> {
 }
 
 /// What the Pool model row says: whether the pool is there.
-pub fn pool_summary(status: &PoolStatus) -> String {
+pub fn pool_summary(status: &PoolStatus, via: Via) -> String {
     match status {
         PoolStatus::Live { catalog, .. } => {
             let n = catalog.models.iter().filter(|m| m.accepts(Modalities::TEXT)).count();
@@ -200,8 +201,29 @@ pub fn pool_summary(status: &PoolStatus) -> String {
         }
         PoolStatus::Searching { last: None } => "Looking for your Ymir pool…".into(),
         PoolStatus::Searching { .. } => "Reconnecting to your Ymir pool…".into(),
+        PoolStatus::Unreachable { .. } if via == Via::Share => "Can't reach the shared Ymir pool right now, so turns run on this device's model. Press Check connection to see why.".into(),
         PoolStatus::Unreachable { .. } => "Can't reach your Ymir pool right now, so turns run on this device's model. Check that a Ymir inference node is on and linked to this profile's devices.".into(),
         _ => String::new(),
+    }
+}
+
+/// What Check connection says: asking, the answer, or why nothing answered.
+pub fn connection_line(c: &Connection) -> String {
+    match c {
+        Connection::Checking => "Asking the pool…".into(),
+        Connection::Connected { via, nodes, models, ready } => {
+            let how = match via {
+                Via::Roster => "through your linked Ymir devices",
+                Via::Share => "through the shared pool (as a guest)",
+            };
+            let nodes = match nodes {
+                0 => String::new(),
+                1 => ", 1 node".to_string(),
+                n => format!(", {n} nodes"),
+            };
+            format!("Connected {how}{nodes}: {models} chat model{} ({ready} ready).", if *models == 1 { "" } else { "s" })
+        }
+        Connection::Failed { reason } => format!("Not connected. {reason}"),
     }
 }
 
@@ -384,6 +406,12 @@ pub struct State {
     /// button was pressed when (it reads "Copied" for a moment).
     pub ymir_code: Entity<TextInput>,
     pub ymir_note: Option<String>,
+    /// Open share link: the pasted link, and what the last open did (shown plainly, not as an error).
+    pub ymir_share: Entity<TextInput>,
+    pub ymir_done: Option<String>,
+    /// The last Check connection, and the timer that redraws the page until it has an answer.
+    pub pool_check: Option<Check>,
+    pub pool_check_poll: Option<gpui::Task<()>>,
     pub copied: Option<(&'static str, std::time::Instant)>,
     pub copied_reset: Option<gpui::Task<()>>,
 }
@@ -403,6 +431,10 @@ impl State {
             pool_tick: None,
             ymir_code: cx.new(|cx| TextInput::new("weirdnet-ymir://link/…", theme, cx)),
             ymir_note: None,
+            ymir_share: cx.new(|cx| TextInput::new("weirdnet-pool://share/…", theme, cx)),
+            ymir_done: None,
+            pool_check: None,
+            pool_check_poll: None,
             copied: None,
             copied_reset: None,
         }
@@ -430,6 +462,12 @@ pub fn subscribe(state: &State, window: &mut Window, cx: &mut Context<SettingsVi
         cx.subscribe_in(&state.site, window, |this, _, event, window, cx| {
             if let TextInputEvent::Submit { .. } = event {
                 this.agents_add_site(cx);
+                window.focus(&this.focus, cx);
+            }
+        }),
+        cx.subscribe_in(&state.ymir_share, window, |this, _, event, window, cx| {
+            if let TextInputEvent::Submit { .. } = event {
+                this.ymir_open_share(cx);
                 window.focus(&this.focus, cx);
             }
         }),
@@ -553,7 +591,8 @@ impl SettingsView {
     fn pool_model_row(&mut self, dir: &Path, cx: &mut Context<Self>) -> gpui::AnyElement {
         let t = self.theme;
         let Some(profile) = self.profile_id() else { return div().into_any_element() };
-        let status = morph_services::ymir_pool::for_profile(&self.home, &profile).status();
+        let pool = morph_services::ymir_pool::for_profile(&self.home, &profile);
+        let status = pool.status();
         if self.agents.pool_tick.is_none() {
             self.agents.pool_tick = Some(cx.spawn(async move |this, cx| {
                 loop {
@@ -578,7 +617,26 @@ impl SettingsView {
                 this.agents_apply(move |d| set_pool_model(d, id), cx);
             }))
         }));
-        self.plain_row("Pool model", pool_summary(&status), row.into_any_element())
+        let via = pool.via();
+        let check = self.agents.pool_check.as_ref().map(|c| c.state(std::time::Instant::now()));
+        let checking = matches!(check, Some(Connection::Checking));
+        let controls = div().flex().flex_col().gap(px(6.)).child(row).child(
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    button(t, "agents-pool-check", if checking { "Checking…" } else { "Check connection" }, false)
+                        .on_click(cx.listener(|this, _, _, cx| this.pool_check_start(cx))),
+                )
+                .children(check.map(|c| {
+                    let color = if matches!(c, Connection::Failed { .. }) { t.error } else { t.text_secondary };
+                    div().flex_1().min_w_0().text_size(px(12.)).text_color(rgb(color)).child(connection_line(&c))
+                })),
+        );
+        self.plain_row("Pool model", pool_summary(&status, via), controls.into_any_element())
     }
 
     pub(super) fn agents_rows(&mut self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
@@ -1031,6 +1089,26 @@ mod tests {
     }
 
     #[test]
+    fn check_connection_says_asking_connected_or_why_not() {
+        assert_eq!(connection_line(&Connection::Checking), "Asking the pool…");
+        assert_eq!(
+            connection_line(&Connection::Connected { via: Via::Roster, nodes: 2, models: 3, ready: 1 }),
+            "Connected through your linked Ymir devices, 2 nodes: 3 chat models (1 ready)."
+        );
+        assert_eq!(
+            connection_line(&Connection::Connected { via: Via::Share, nodes: 1, models: 1, ready: 0 }),
+            "Connected through the shared pool (as a guest), 1 node: 1 chat model (0 ready)."
+        );
+        assert_eq!(
+            connection_line(&Connection::Failed { reason: "The pool's owner hasn't shared it with this profile's identity yet.".into() }),
+            "Not connected. The pool's owner hasn't shared it with this profile's identity yet."
+        );
+        let down = PoolStatus::Unreachable { error: weirdnet_agent::remote::RemoteError::Timeout, last: None };
+        assert!(pool_summary(&down, Via::Share).contains("Press Check connection"));
+        assert!(pool_summary(&down, Via::Roster).contains("linked to this profile's devices"));
+    }
+
+    #[test]
     fn the_ymir_pool_is_an_extra_run_on_choice_that_keeps_the_device_choice() {
         let (_d, p) = tmp();
         set_run_on(&p, RunOn::Device("12D3KooWDesk".into())).unwrap();
@@ -1060,8 +1138,8 @@ mod tests {
             node: "n".into(),
             catalog: Catalog::new(1, vec![vision, CatalogModel::new("embed", Purpose::Embedding, PoolModelState::Warm)]),
         };
-        assert!(pool_summary(&live).starts_with("Your Ymir pool is up with 1 chat model."), "{}", pool_summary(&live));
-        assert!(pool_summary(&PoolStatus::Searching { last: None }).starts_with("Looking"));
+        assert!(pool_summary(&live, Via::Roster).starts_with("Your Ymir pool is up with 1 chat model."), "{}", pool_summary(&live, Via::Roster));
+        assert!(pool_summary(&PoolStatus::Searching { last: None }, Via::Roster).starts_with("Looking"));
     }
 
     #[test]
