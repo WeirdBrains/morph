@@ -12,6 +12,14 @@ overrides a rule and gives a reason.
   progress, but do not restructure it.
 - Architecture lives in `ARCHITECTURE.md`.
 
+## Versions and releases
+
+- No more preview tags (m3talsmith, 2026-12-02; the last was 0.3.0-preview.6, and 0.3.0 is the first stable 0.3).
+  Every new feature bumps the minor version (0.4.0, 0.5.0, ...) and every fix bumps the patch version (0.3.1).
+  `scripts/weirdnet-release/run` already defaults to a minor bump; add `--patch` for a fix. Do not use `--pre`.
+- Releases are normal GitHub releases (Latest), not pre-releases, and the site's download page shows the newest one
+  as the stable download.
+
 ## Build and test
 
 - Set `CARGO_TARGET_DIR` to a scratch directory outside the checkout (on a

@@ -7,21 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The first stable Morph 0.3 from [Weird Brains](https://weirdbrains.com), after six previews ([0.3.0-preview.1](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.1) to [0.3.0-preview.6](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.6)): companions in an Agents panel, local, linked-device and Ymir pool inference, profile lock, and a password saver. It is the stable download, replacing [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3). From here each new feature bumps the minor version (0.4.0, 0.5.0) and each fix the patch version (0.3.1); there are no more preview tags.
+
+Not finished as of the previews: Save to Notes and the journal, milestone notifications, the phone's research screens, choosing a Node companion and removing a companion; remote inference has so far been tested in automated runs on one machine, not yet between two real devices, and Ymir pool sharing has not yet been tested over a real network. Extensions and per-site permissions come later.
+
 - **Use a Ymir pool that has an identity of its own.** Settings > Agents > Link to Ymir has an **Open share link** field: paste the `weirdnet-pool://share/…` link a pool's owner gets from `ymirctl pool share <your identity>` and Morph reaches that pool as a guest, with the profile's own identity (models and chat only; **Remove share** forgets it). The card also shows the profile's Identity to give the owner, with a Copy for the command. See [docs/ymir-pool.md](docs/ymir-pool.md).
 
 - **Check connection for a Ymir pool.** With Run on set to Ymir pool, Settings > Agents has a **Check connection** button that asks the pool again and shows checking, connected (nodes and chat models) or why not, without freezing the window.
 
-## [0.3.0-preview.6] - 2026-12-01
-
-A small follow-up to [0.3.0-preview.5](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.5) from [Weird Brains](https://weirdbrains.com): Morph opens the profile you used last, and error pages keep their title. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
-
 - **Morph opens the profile you used last.** A launch opens the profile you switched to or worked in last, in front of any other profile's windows that come back with it. A profile with a password still asks for it first, on its lock screen, and brings its tabs back once unlocked; before, such a profile could be left out at launch when another profile had windows to restore. If the profile was deleted, Morph opens the Default profile as before.
 
 - **Error pages keep their title.** Morph's own error pages (an unknown `morph://` page, an app link that couldn't be reached) no longer take the title of the page beneath them; Back gives the tab that page's title again.
-
-## [0.3.0-preview.5] - 2026-11-29
-
-A follow-up to [0.3.0-preview.4](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.4) from [Weird Brains](https://weirdbrains.com) with right-click menus, clipboard and new-tab fixes, and current Weirdnet crates. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
 
 - **Menus for selected text and images.** Right-clicking selected text or an image on a page offers Copy, Open image in new tab, Download image and Copy image address, plus the link entries for a linked image. Where WebKit draws its own menu, its Open Image in New Window opens a tab instead. ([#4](https://github.com/WeirdBrains/morph/issues/4))
 
@@ -35,19 +31,11 @@ A follow-up to [0.3.0-preview.4](https://github.com/WeirdBrains/morph/releases/t
 
 - Updated to [weirdnet-net 0.8.3](https://crates.io/crates/weirdnet-net/0.8.3), [weirdnet-sync 0.8.5](https://crates.io/crates/weirdnet-sync/0.8.5), [weirdnet-agent 0.5.11](https://crates.io/crates/weirdnet-agent/0.5.11), [weirdnet-mcp 0.6.2](https://crates.io/crates/weirdnet-mcp/0.6.2), [weirdnet-model 0.5.5](https://crates.io/crates/weirdnet-model/0.5.5) and [weirdnet-storage 0.1.2](https://crates.io/crates/weirdnet-storage/0.1.2).
 
-## [0.3.0-preview.4] - 2026-11-27
-
-A small follow-up to [0.3.0-preview.3](https://github.com/WeirdBrains/morph/releases/tag/v0.3.0-preview.3) from [Weird Brains](https://weirdbrains.com), with two layout fixes and a way to link Morph to a [Ymir](https://github.com/WeirdBrains/ymir) pool. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
-
 - **Link to Ymir.** Settings > Agents has a new Link to Ymir card under Run on. It shows the profile's Identity and this device's peer id, each with a Copy button, lists the Ymir nodes already linked to the profile and, with Run on set to Ymir pool, whether the pool answers. Paste a Ymir node's `weirdnet-ymir://link/…` code (from `ymirctl pool link`) and Link Ymir node opens the usual device link with the code filled in. A profile without an identity gets Open Identity instead, and Identity > Link from another device now has **Copy for Ymir**, which copies the `ymirctl pool add …` command to run on a Ymir node.
 
 - **Agents bar collapse button at the bottom.** The Agents bar's collapse button now sits at the bottom, as the tab list's does when the tabs are on the left or right: » under the composer when the bar is open, « at the bottom of the folded strip. Both have tooltips.
 
 - **Main menu opens under its button.** The ☰ menu now opens right under its button wherever the toolbar ends, instead of at the window's right edge, so it no longer lands over the Agents bar when that is open.
-
-## [0.3.0-preview.3] - 2026-11-25
-
-The third preview of Morph 0.3 from [Weird Brains](https://weirdbrains.com), with companions that can run on a [Ymir](https://github.com/WeirdBrains/ymir) pool of GPU nodes. It is a pre-release: the stable download stays on [0.2.3](https://github.com/WeirdBrains/morph/releases/tag/v0.2.3).
 
 - **Ymir pool as a Run on choice.** Companions can run their turns on a [Ymir](https://github.com/WeirdBrains/ymir) pool of GPU nodes linked to your devices. Pick "Ymir pool" under Run on in Settings > Agents, beside This device, Automatic and your linked devices; it is an extra choice, not the default. A Pool model picker lists the pool's chat models with their live state, speed and the inputs they read (text, images), or leaves the choice to the pool. A turn that a node drops partway continues on another node.
 
@@ -59,8 +47,6 @@ The third preview of Morph 0.3 from [Weird Brains](https://weirdbrains.com), wit
 
 - The profiles panel marks a profile that will ask for its password as Locked (it has an identity, the password is on, and it is not open in this run). Switching to it shows the lock screen as before.
 
-## [0.3.0-preview.2] - 2026-11-23
-
 - Links opened from a terminal or another program now hand control back right away when Morph was not already running. `gh auth refresh`, `gh auth login` and other tools that open the browser and wait for it (through `xdg-open`, `$BROWSER` or `morph URL`) used to stay stuck until the Morph window closed, because that launch became the browser itself. Now it starts Morph as a process of its own, waits until it is ready for links, and exits 0; the page opens as before. Morph's output from such a start goes to `morph.log` in the Morph home. `MORPH_FOREGROUND=1` keeps the old behavior. Linux and macOS.
 
 - The password saver is on by default for every profile that has a Weirdnet identity, as soon as it gets one (onboarding, restore or a device link). It stays off for profiles without an identity. You can turn it off per profile in Settings > Privacy (desktop) or Settings > Passwords (phone). Credentials stay in that profile's encrypted store; nothing is saved or filled while the profile is locked. The `MORPH_PASSWORD_SAVER` hidden gate is gone, and Passwords is a real row in the address menu again, not a "Coming soon" item.
@@ -70,10 +56,6 @@ The third preview of Morph 0.3 from [Weird Brains](https://weirdbrains.com), wit
 - Updated to the clean Weirdnet patch releases: weirdnet-net 0.8.2, weirdnet-sync 0.7.1, weirdnet-text 0.1.1, weirdnet-keys 0.1.2, weirdnet-schemes 0.1.1 and weirdnet-storage 0.1.1 (metadata and docs only, no code changes), replacing versions that were withdrawn from crates.io. SQLCipher and OpenSSL are still compiled from source on every platform (weirdnet-storage's new `vendored-openssl` feature is turned on explicitly).
 
 - Updated to weirdnet-device-link 0.4.2, the 0.4 line release of the same generic helpers Morph already used from 0.3.3: reading which app a new device's code is on, the built-in relay list, `MORPH_LINK_RELAYS` parsing and the link node's settings. 0.4.2 also includes the 0.4 service-link APIs. CI's local relay is installed from 0.4.2.
-
-## [0.3.0-preview.1] - 2026-11-20
-
-The first preview of Morph 0.3 from [Weird Brains](https://weirdbrains.com). It is a pre-release: try it on a profile you can link again, and expect rough edges.
 
 - **Agents panel.** Companions live in a side panel next to your tabs: chats, a working line with the model's reasoning, approval cards for what a companion may do on each site (Always allow per site or per project), and a Research tab for long-running research projects you can steer, pause, resume and export as Markdown. Settings > Agents holds companions, models, per-site grants and connected MCP servers. Companions, grants, chats and MCP servers sync between your linked devices, and a revoked device's changes are voided.
 
@@ -90,10 +72,6 @@ The first preview of Morph 0.3 from [Weird Brains](https://weirdbrains.com). It 
 - **Windows.** The Windows build is checked end to end with the system web view (WebView2), with a fresh screenshot in the repository's docs.
 
 - The address bar menu and Settings no longer show "Coming soon" entries.
-
-Not finished in this preview: Save to Notes and the journal, milestone notifications, the phone's research screens, choosing a Node companion and removing a companion; remote inference has so far been tested in automated runs on one machine, not yet between two real devices. The password saver is built but stays off in this build. Extensions and per-site permissions come later.
-
-Everything else in this release:
 
 - Updated to weirdnet-sync 0.7.0, weirdnet-net 0.8.1, weirdnet-device-link 0.3.1 and the new weirdnet-text 0.1.0, still with one copy of weirdnet-sync alongside weirdnet-agent 0.4.5. Morph links as a full device that holds the identity's seed and doesn't use weirdnet-sync's new service devices or device grants itself. The address bar's text editing now comes from weirdnet-text, unchanged. On Android, the start-up hook that lets name lookups reach the system's DNS now comes from weirdnet-net instead of Morph's own copy.
 

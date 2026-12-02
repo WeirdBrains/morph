@@ -1,16 +1,17 @@
 # Morph release config for weirdnet-project-helpers (the vendored Rust tool, scripts/weirdnet-release/).
-# Phase builds are pre-releases (v0.2.0-alpha.N, docs/handoff.md):
-#   scripts/weirdnet-release/run --pre preview "Title" ...   # 0.3.0-preview.5 -> 0.3.0-preview.6
-# then the `next` steps below. The Arch pkgver is {pkgver} (0.3.0preview6).
+# Versions (m3talsmith, 2026-12-02): no more preview tags. Every new feature bumps the minor
+# version and every fix the patch version (0.3.0, then 0.3.1 for a fix, 0.4.0 for the next feature):
+#   scripts/weirdnet-release/run "Title" ...            # minor (the default); --patch for a fix
+# then the `next` steps below. Pre-release stages (--pre) stay in the tool but Morph does not use them.
 helpers = "0.5.1"
 project = "morph"
-branch = "main"                     # v0.3 pre-releases are cut from main; 0.2.x patches use release/0.2.x's own release.toml
+branch = "main"                     # releases are cut from main; 0.2.x patches use release/0.2.x's own release.toml
 require_message = true
 tag_message = "{tag}: {title}"
 next = [
   "scripts/linux-dist.sh && scripts/linux-packages.sh   # tarball, zip, deb, rpm into dist/",
   "gh run download (CI on the release commit) -n morph-macos-aarch64 -n morph-windows-x86_64 -D dist/",
-  "scripts/weirdnet-release/run github {version} # pre-release with GitHub-named SHA256SUMS",
+  "scripts/weirdnet-release/run github {version} # GitHub release with GitHub-named SHA256SUMS",
   "scripts/weirdnet-release/run assets {version}",
   "packaging/arch/*/PKGBUILD: pkgver={pkgver}, _ver={version}, the tarball's sha256; packaging/nix/release.json; .SRCINFO",
   "scripts/weirdnet-release/run taur {version} --dry-run, then without --dry-run",
