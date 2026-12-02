@@ -16,10 +16,6 @@ class Home extends StatelessComponent {
         [
           div([
             p([Component.text('Version $latestVersion · Linux, macOS, Windows and Android')], classes: 'status'),
-            p([
-              a([Component.text('Preview: $previewVersion')], href: '/download#preview'),
-              Component.text(' · a first look at v0.3'),
-            ], classes: 'status'),
             h1([Component.text(siteTagline)]),
             p([
               Component.text(
@@ -123,7 +119,7 @@ class Home extends StatelessComponent {
                 Component.element(
                   tag: 'dd',
                   children: [
-                    Component.text('Universal (Apple silicon and Intel), dmg or zip. Not notarized yet.'),
+                    Component.text('Apple silicon (aarch64), dmg or zip. Not notarized yet.'),
                   ],
                 ),
                 Component.element(tag: 'dt', children: [Component.text('Windows')]),
